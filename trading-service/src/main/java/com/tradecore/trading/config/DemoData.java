@@ -1,0 +1,3 @@
+package com.tradecore.trading.config;
+import com.tradecore.trading.domain.TradingEntities.Instrument;import jakarta.persistence.EntityManager;import org.springframework.boot.CommandLineRunner;import org.springframework.context.annotation.*;import org.springframework.transaction.support.TransactionTemplate;import java.util.UUID;
+@Configuration @Profile("demo")public class DemoData{@Bean CommandLineRunner seed(EntityManager em,TransactionTemplate tx){return a->tx.executeWithoutResult(s->{UUID id=UUID.fromString("11111111-1111-1111-1111-111111111111");if(em.find(Instrument.class,id)==null)em.persist(new Instrument(id,"ACME","Acme Synthetic Equity"));});}}

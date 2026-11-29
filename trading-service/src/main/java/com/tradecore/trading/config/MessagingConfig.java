@@ -1,0 +1,3 @@
+package com.tradecore.trading.config;
+import org.apache.kafka.clients.admin.NewTopic;import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;import org.springframework.context.annotation.*;import org.springframework.kafka.config.TopicBuilder;
+@Configuration @ConditionalOnProperty(name="tradecore.kafka.enabled",havingValue="true",matchIfMissing=true) public class MessagingConfig{@Bean NewTopic trades(){return TopicBuilder.name("trade.executed.v1").partitions(6).replicas(1).build();}@Bean NewTopic orders(){return TopicBuilder.name("order.events.v1").partitions(6).replicas(1).build();}@Bean NewTopic reservations(){return TopicBuilder.name("reservation.commands.v1").partitions(6).replicas(1).build();}}

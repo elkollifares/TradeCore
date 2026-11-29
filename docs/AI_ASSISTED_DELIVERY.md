@@ -1,0 +1,3 @@
+# AI-assisted delivery record
+
+Codex translated the supplied requirements into acceptance criteria, a modular design, schema constraints, implementation, tests, containers, and operator documentation. Verification uses local Maven output, automated tests, and reproducible benchmark/SQL commands. Generated financial and concurrency logic was reviewed against these invariants: no negative cash, no oversold position, unique submission/trade/settlement, deterministic per-instrument matching, sorted lock order, and event publication independent of matching. No human review, remote CI success, or unexecuted performance result is claimed.

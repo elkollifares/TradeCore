@@ -1,0 +1,15 @@
+server.port: 8081
+spring:
+  application.name: trading-service
+  datasource: {url: '${TRADING_DB_URL:jdbc:postgresql://localhost:5432/trading_db}', username: '${TRADING_DB_USER:tradecore}', password: '${TRADING_DB_PASSWORD:tradecore_dev_only}'}
+  jpa: {open-in-view: false, hibernate.ddl-auto: validate, properties.hibernate.jdbc.time_zone: UTC}
+  flyway.enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer: {key-serializer: org.apache.kafka.common.serialization.StringSerializer, value-serializer: org.apache.kafka.common.serialization.StringSerializer, properties.enable.idempotence: true}
+security: {jwt.secret: '${JWT_SECRET:development-only-secret-change-me-32-bytes-minimum}', internal-key: '${INTERNAL_SERVICE_KEY:local-internal-service-key-change-me}'}
+services: {risk-url: '${RISK_SERVICE_URL:http://localhost:8082}', account-url: '${ACCOUNT_SERVICE_URL:http://localhost:8083}'}
+tradecore.matching: {threads: 8, queue-capacity: 1000}
+tradecore.fix: {enabled: '${FIX_ENABLED:false}', config: fix/acceptor.cfg}
+resilience4j.circuitbreaker.instances: {risk: {sliding-window-size: 20, failure-rate-threshold: 50, wait-duration-in-open-state: 10s}, accounts: {sliding-window-size: 20, failure-rate-threshold: 50, wait-duration-in-open-state: 10s}}
+management: {endpoints.web.exposure.include: 'health,info,metrics,prometheus', tracing.sampling.probability: 1.0, otlp.tracing.endpoint: '${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}'}

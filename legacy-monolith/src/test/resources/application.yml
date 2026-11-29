@@ -1,0 +1,14 @@
+spring:
+  datasource: {url: 'jdbc:h2:mem:tradecore;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH', username: sa, password: ''}
+  jpa: {hibernate.ddl-auto: create-drop, open-in-view: false}
+  flyway.enabled: false
+  kafka.bootstrap-servers: localhost:65535
+  kafka.listener.auto-startup: false
+tradecore:
+  outbox.enabled: false
+  kafka.enabled: false
+security.jwt: {secret: 'test-secret-must-have-at-least-thirty-two-bytes', expiration-minutes: 60}
+debug: false
+logging.level:
+  org.hibernate.SQL: INFO
+  org.springframework: INFO

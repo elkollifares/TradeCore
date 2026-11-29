@@ -1,0 +1,15 @@
+target/
+benchmarks/target/
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
+.m2/
+.idea/
+.vscode/
+*.iml
+*.log
+.DS_Store
+.env
+fix/*/store/
+fix/*/log/
+*.jfr

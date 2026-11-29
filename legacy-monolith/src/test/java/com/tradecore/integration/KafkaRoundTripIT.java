@@ -1,0 +1,9 @@
+package com.tradecore.integration;
+
+import org.apache.kafka.clients.consumer.*; import org.apache.kafka.clients.producer.*; import org.apache.kafka.common.serialization.*; import org.junit.jupiter.api.Test; import org.testcontainers.containers.KafkaContainer; import org.testcontainers.junit.jupiter.*; import org.testcontainers.utility.DockerImageName; import java.time.Duration; import java.util.*; import static org.assertj.core.api.Assertions.*;
+
+@Testcontainers(disabledWithoutDocker=true)
+class KafkaRoundTripIT {
+  @Container static KafkaContainer kafka=new KafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:7.8.0"));
+  @Test void publishesAndConsumesEvent(){String topic="tradecore-test";Properties producerProps=new Properties();producerProps.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG,kafka.getBootstrapServers());producerProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG,StringSerializer.class);producerProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG,StringSerializer.class);try(KafkaProducer<String,String> producer=new KafkaProducer<>(producerProps)){producer.send(new ProducerRecord<>(topic,"event-id","{\"type\":\"TradeExecuted\"}"));producer.flush();}Properties consumerProps=new Properties();consumerProps.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG,kafka.getBootstrapServers());consumerProps.put(ConsumerConfig.GROUP_ID_CONFIG,"tradecore-it");consumerProps.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG,"earliest");consumerProps.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG,StringDeserializer.class);consumerProps.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG,StringDeserializer.class);try(KafkaConsumer<String,String> consumer=new KafkaConsumer<>(consumerProps)){consumer.subscribe(List.of(topic));ConsumerRecords<String,String> records=consumer.poll(Duration.ofSeconds(10));assertThat(records).anyMatch(r->r.key().equals("event-id"));}}
+}
