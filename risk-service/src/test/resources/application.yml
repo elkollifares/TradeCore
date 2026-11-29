@@ -1,3 +1,4 @@
 spring: {datasource: {url: 'jdbc:h2:mem:risk;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE', username: sa, password: ''}, jpa: {hibernate.ddl-auto: create-drop, open-in-view: false}, flyway.enabled: false, kafka.listener.auto-startup: false}
 security: {jwt.secret: 'test-secret-must-be-at-least-32-bytes-long', internal-key: test-internal} # gitleaks:allow -- deterministic test credentials
 tradecore.kafka.enabled: false
+tradecore.outbox.delay-ms: 600000
