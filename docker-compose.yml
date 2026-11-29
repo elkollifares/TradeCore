@@ -68,6 +68,7 @@ services:
     ports: ['8082:8082']
     depends_on: {risk-db: {condition: service_healthy}, kafka: {condition: service_healthy}}
   trading-service:
+    restart: unless-stopped
     build: {context: ., dockerfile: trading-service/Dockerfile}
     environment:
       <<: *service-env
