@@ -8,6 +8,24 @@ The current platform consists of an API gateway, trading service, risk service, 
 
 ![TradeCore Angular dashboard showing order entry, the simulated ACME market, and portfolio balances](docs/assets/tradecore-dashboard.png)
 
+### Order lifecycle and buyer portfolio
+
+The dashboard exposes filled, cancelled, and active orders alongside the buyer's cash reservation and settled position.
+
+![TradeCore buyer portfolio showing settled positions and the order lifecycle](docs/assets/tradecore-buyer-orders.png)
+
+### Seller proceeds and settlement ledger
+
+Completed trades update the seller's cash and inventory, while the settlement ledger provides the post-trade audit trail.
+
+![TradeCore seller portfolio and settlement ledger showing two settled trades](docs/assets/tradecore-seller-settlement.png)
+
+### Post-trade risk exposure
+
+The risk view aggregates the buyer and seller exposure produced by the executed trades.
+
+![TradeCore live exposure view showing buyer and seller post-trade risk](docs/assets/tradecore-risk-exposure.png)
+
 ## Architecture
 
 ```text
