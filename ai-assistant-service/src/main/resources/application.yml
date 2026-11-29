@@ -1,0 +1,37 @@
+server.port: 8084
+spring:
+  application.name: ai-assistant-service
+  ai:
+    model.chat: ollama
+    ollama:
+      base-url: '${OLLAMA_BASE_URL:http://localhost:11434}'
+      init.pull-model-strategy: never
+      chat.options:
+        model: '${OLLAMA_MODEL:qwen3:4b}'
+        temperature: '${OLLAMA_TEMPERATURE:0.1}'
+        num-ctx: '${OLLAMA_CONTEXT_SIZE:4096}'
+        num-predict: '${OLLAMA_MAX_TOKENS:700}'
+        keep-alive: '${OLLAMA_KEEP_ALIVE:2m}'
+security:
+  jwt.secret: '${JWT_SECRET:development-only-secret-change-me-32-bytes-minimum}'
+  internal-key: '${INTERNAL_SERVICE_KEY:local-internal-service-key-change-me}'
+services:
+  trading-url: '${TRADING_SERVICE_URL:http://localhost:8081}'
+  account-url: '${ACCOUNT_SERVICE_URL:http://localhost:8083}'
+  risk-url: '${RISK_SERVICE_URL:http://localhost:8082}'
+tradecore.ai:
+  model: '${OLLAMA_MODEL:qwen3:4b}'
+  timeout: '${AI_REQUEST_TIMEOUT:45s}'
+  requests-per-minute: '${AI_REQUESTS_PER_MINUTE:12}'
+  max-prompt-length: 2000
+  rag:
+    enabled: '${AI_RAG_ENABLED:false}'
+    embedding-model: '${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}'
+    max-documents: 3
+    minimum-score: 0.35
+management:
+  health.ollama.enabled: false
+  endpoints.web.exposure.include: 'health,info,metrics,prometheus'
+  tracing.sampling.probability: 1.0
+  otlp.tracing.endpoint: '${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}'
+logging.level.org.springframework.ai: INFO

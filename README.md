@@ -2,7 +2,7 @@
 
 TradeCore is a Java 21/Spring Boot simulation of account funding, pre-trade risk, price-time order matching, asynchronous settlement, Kafka events, and FIX 4.4 order entry. It never connects to an exchange or moves real money.
 
-The current platform consists of an API gateway, trading service, risk service, account/settlement service, Angular dashboard, three PostgreSQL databases, Kafka, and OpenTelemetry/Jaeger. The previous single-process implementation is retained under `legacy-monolith/` as a reference and is not part of the Maven reactor.
+The current platform consists of an API gateway, trading service, risk service, account/settlement service, an optional local AI assistant, Angular dashboard, three PostgreSQL databases, Kafka, and OpenTelemetry/Jaeger. The previous single-process implementation is retained under `legacy-monolith/` as a reference and is not part of the Maven reactor.
 
 ## Dashboard
 
@@ -33,13 +33,12 @@ browser / REST / FIX
           |
     API gateway :8080
           |
-  +-------+-------------------+
-  |                           |
-trading :8081 ---> risk :8082 | synchronous pre-trade decision
-  |       \----> accounts :8083 synchronous snapshot/reservation
-  |
-  +-- transactional outbox --> Kafka --> asynchronous settlement
-                                  \----> post-trade exposure
+  +-------+----------------------+-------------------------+
+  |                              |                         |
+trading :8081 ---> risk :8082    |                 AI assistant :8084
+  |       \----> accounts :8083  |                    | read-only tools
+  |                              |                    +--> service APIs
+  +-- transactional outbox --> Kafka --> settlement  +--> Ollama (local)
 ```
 
 Each service owns its schema. Accepted orders reserve cash or inventory before entering an instrument-specific matching lane. A trade and its outbox event commit together in the trading database; the account service consumes that event idempotently and settles it in its own transaction. This is eventual settlement, not a cross-database ACID transaction. See [architecture decisions](docs/ARCHITECTURE.md) and the [backlog](docs/BACKLOG.md).
@@ -87,6 +86,59 @@ curl -s localhost:8080/api/orders \
 
 Submit a seller LIMIT at 100 with the seller token to cross the book. Reusing the same account/idempotency key returns the original order.
 
+## Local AI assistant (optional)
+
+The **AI Assistant** dashboard tab uses Spring AI tool calling and a local Ollama model. It can explain authorized accounts, positions, orders, trades, settlements, risk exposure, and reconciliation results. Tools call existing service APIs and never connect directly to a database. The model cannot submit/cancel orders, reserve/release funds, settle trades, or run arbitrary SQL.
+
+The core trading stack does not depend on Ollama. If the model is stopped, all non-AI features remain available and assistant requests return a clean `503` response.
+
+### macOS with native Ollama
+
+Install Ollama, then pull the default model (about 2.5 GB):
+
+```bash
+ollama pull qwen3:4b
+ollama serve # omit this if the Ollama app is already running
+
+cp .env.example .env
+docker compose up -d --build
+docker compose --profile ai up -d --build ai-assistant-service api-gateway frontend
+```
+
+The AI service uses `http://host.docker.internal:11434` by default. On a machine with limited memory, set `OLLAMA_MODEL=qwen3:1.7b` after pulling that model. For Qwen3 4B, allow roughly 4–6 GB of free memory for the model and runtime in addition to the TradeCore stack.
+
+### Linux or fully containerized Ollama
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+docker compose --profile ollama up -d ollama
+docker compose exec ollama ollama pull qwen3:4b
+OLLAMA_BASE_URL=http://ollama:11434 \
+  docker compose --profile ai --profile ollama up -d --build ai-assistant-service api-gateway frontend
+```
+
+To enable documentation retrieval, also run `docker compose exec ollama ollama pull nomic-embed-text` and set `AI_RAG_ENABLED=true`. RAG is off by default, is kept in memory, and only indexes the repository README and Markdown architecture documents packaged with the service.
+
+Useful endpoints:
+
+- `POST /api/ai/chat` — authenticated chat request: `{"message":"Why is my cash reserved?"}`
+- `GET /api/ai/status` — configured model, RAG state, and read-only guarantee
+- `GET :8084/actuator/health` — service health; model availability is intentionally reported by chat requests, not by core stack health
+
+Example questions:
+
+- “Explain my portfolio.”
+- “Why is my cash reserved?”
+- “Analyze my rejected orders.”
+- “Summarize today’s trades.”
+- “Is trade settlement complete?”
+- “Check my account consistency.”
+
+Security controls include normal JWT validation, ownership checks before every account-scoped tool, role checks for risk data, per-user rate limiting, input length/injection screening, model timeouts, output secret redaction, and logs that contain request metadata rather than prompts or financial answers. Live financial facts must come from tools; `BigDecimal` service results remain authoritative. See the detailed [AI assistant design and operations guide](docs/AI_ASSISTANT.md).
+
+Current limitations: chat history is browser-local and cleared on refresh, responses are not streamed, small local models can be slow or imprecise, RAG is optional rather than a durable vector store, and the assistant is deliberately read-only.
+
 ## Development and verification
 
 ```bash
@@ -101,7 +153,7 @@ npm run build
 
 The dashboard uses Angular 21 LTS. Use a compatible Node release (Node 22 is used by CI and the container build). The project disables Angular's persistent LMDB cache so builds remain reliable on CI and constrained macOS filesystems.
 
-The `e2e-tests` module is currently a scaffold and does not yet start the distributed stack. Unit tests cover matching, financial invariants, and risk policy. CI runs those tests, JaCoCo reports, the frontend production build, Compose validation, secret scanning, and all service container builds. It does not claim live PostgreSQL/Kafka end-to-end coverage.
+The `e2e-tests` module is currently a scaffold and does not yet start the distributed stack. Unit tests cover matching, financial invariants, risk policy, AI authorization/tool restrictions, prompt safety, timeouts, and reconciliation. CI runs those tests, JaCoCo reports, the frontend production build, Compose validation, dependency review, secret scanning, and all service container builds. Ollama/model downloads are deliberately excluded from CI. It does not claim live PostgreSQL/Kafka/model end-to-end coverage.
 
 Build and run the JMH order-book benchmark:
 

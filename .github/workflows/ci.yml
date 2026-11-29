@@ -28,4 +28,10 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env: {GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
       - name: Build service containers
-        run: docker compose build api-gateway trading-service risk-service account-settlement-service frontend
+        run: docker compose build api-gateway trading-service risk-service account-settlement-service ai-assistant-service frontend
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/dependency-review-action@v4

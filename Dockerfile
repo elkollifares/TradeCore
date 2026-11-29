@@ -5,6 +5,7 @@ COPY tradecore-common/pom.xml tradecore-common/pom.xml
 COPY trading-service/pom.xml trading-service/pom.xml
 COPY risk-service/pom.xml risk-service/pom.xml
 COPY account-settlement-service/pom.xml account-settlement-service/pom.xml
+COPY ai-assistant-service/pom.xml ai-assistant-service/pom.xml
 COPY api-gateway/pom.xml api-gateway/pom.xml
 COPY e2e-tests/pom.xml e2e-tests/pom.xml
 RUN mvn -B -pl api-gateway -am -DskipTests dependency:go-offline

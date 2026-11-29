@@ -15,7 +15,7 @@
             "browser": "src/main.ts",
             "tsConfig": "tsconfig.app.json",
             "assets": ["src/assets"],
-            "styles": ["src/styles.scss"]
+            "styles": ["src/styles.scss", "src/assistant.scss"]
           },
           "configurations": {
             "production": {
@@ -42,7 +42,7 @@
           "builder": "@angular-devkit/build-angular:karma",
           "options": {
             "tsConfig": "tsconfig.spec.json",
-            "styles": ["src/styles.scss"]
+            "styles": ["src/styles.scss", "src/assistant.scss"]
           }
         }
       }

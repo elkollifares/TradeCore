@@ -5,16 +5,18 @@
   <name>TradeCore Distributed Platform</name>
   <modules>
     <module>tradecore-common</module><module>trading-service</module><module>risk-service</module>
-    <module>account-settlement-service</module><module>api-gateway</module><module>e2e-tests</module>
+    <module>account-settlement-service</module><module>ai-assistant-service</module><module>api-gateway</module><module>e2e-tests</module>
   </modules>
   <properties>
     <java.version>21</java.version><spring-boot.version>3.4.2</spring-boot.version><spring-cloud.version>2024.0.0</spring-cloud.version>
+    <spring-ai.version>1.0.9</spring-ai.version>
     <jjwt.version>0.12.6</jjwt.version><quickfixj.version>2.3.1</quickfixj.version><testcontainers.version>1.20.4</testcontainers.version>
     <maven.compiler.release>21</maven.compiler.release><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
   </properties>
   <dependencyManagement><dependencies>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-dependencies</artifactId><version>${spring-boot.version}</version><type>pom</type><scope>import</scope></dependency>
     <dependency><groupId>org.springframework.cloud</groupId><artifactId>spring-cloud-dependencies</artifactId><version>${spring-cloud.version}</version><type>pom</type><scope>import</scope></dependency>
+    <dependency><groupId>org.springframework.ai</groupId><artifactId>spring-ai-bom</artifactId><version>${spring-ai.version}</version><type>pom</type><scope>import</scope></dependency>
   </dependencies></dependencyManagement>
   <build><pluginManagement><plugins>
     <plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId><version>${spring-boot.version}</version><executions><execution><goals><goal>repackage</goal></goals></execution></executions></plugin>

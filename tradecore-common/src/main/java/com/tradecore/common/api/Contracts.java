@@ -16,6 +16,7 @@ public final class Contracts {
   public record ConfigureRiskLimit(@Positive long maxOrderQuantity,@NotNull @Positive BigDecimal maxOrderValue,@NotNull @Positive BigDecimal maxAccountExposure,@NotNull @Positive BigDecimal maxInstrumentExposure) {}
   public record ReservationRequest(UUID operationId,UUID orderId,UUID accountId,UUID instrumentId,Side side,long quantity,BigDecimal reservationPrice,String correlationId) {}
   public record ReservationResult(UUID reservationId,String status,BigDecimal reservedCash,long reservedQuantity) {}
+  public record ReservationView(UUID orderId,UUID instrumentId,Side side,long remainingQuantity,BigDecimal remainingCash,ReservationStatus status) {}
   public record ReleaseReservationRequest(UUID operationId,UUID orderId,String reason) {}
   public record TradeView(UUID id,UUID buyOrderId,UUID sellOrderId,UUID instrumentId,long quantity,BigDecimal price,Instant executedAt) {}
   public record AccountView(UUID id,String accountNumber,BigDecimal availableCash,BigDecimal reservedCash) {}

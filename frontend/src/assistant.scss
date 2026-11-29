@@ -1,0 +1,26 @@
+.assistant-shell { display: grid; gap: 18px; }
+.assistant-header { align-items: flex-start !important; }
+.assistant-header h2 { margin: 6px 0; }
+.assistant-header p { color: #8493a7; margin: 0; }
+.assistant-suggestions { display: flex; flex-wrap: wrap; gap: 8px; }
+.assistant-suggestions button { background: #101d2d; border: 1px solid #2a405a; border-radius: 99px; color: #9fb4cc; cursor: pointer; padding: 8px 12px; }
+.assistant-suggestions button:hover { border-color: #4d7db8; color: #dce9fa; }
+.assistant-suggestions button:disabled, .assistant-form button:disabled { cursor: not-allowed; opacity: .55; }
+.assistant-messages { min-height: 250px; max-height: 520px; overflow: auto; padding: 16px; background: #09111c; border: 1px solid #1d2c3f; border-radius: 12px; display: flex; flex-direction: column; gap: 12px; }
+.assistant-empty { margin: auto; max-width: 460px; text-align: center; color: #708198; display: grid; gap: 8px; }
+.assistant-message { max-width: 82%; align-self: flex-start; background: #132033; border: 1px solid #263b53; border-radius: 4px 14px 14px 14px; padding: 12px 14px; }
+.assistant-message.user { align-self: flex-end; background: #173b36; border-color: #24564d; border-radius: 14px 4px 14px 14px; }
+.assistant-message > span { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: #6f88a8; }
+.assistant-message p { margin: 6px 0 0; white-space: pre-wrap; line-height: 1.55; color: #d9e3f0; }
+.assistant-references { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.assistant-references small { border: 1px solid #30455e; border-radius: 99px; color: #86a0be; padding: 3px 7px; }
+.assistant-thinking { display: flex; align-items: center; gap: 10px; color: #8291a5; font-size: 12px; }
+.assistant-error { padding: 12px; }
+.assistant-form { display: grid; gap: 8px; }
+.assistant-form label { font-size: 11px; color: #8291a5; }
+.assistant-form textarea { resize: vertical; min-height: 76px; background: #09111c; border: 1px solid #293c52; border-radius: 10px; color: #e9eef7; font: inherit; padding: 12px; outline: none; }
+.assistant-form textarea:focus { border-color: #4e88d0; box-shadow: 0 0 0 2px rgba(78, 136, 208, .12); }
+.assistant-form > div { display: flex; justify-content: space-between; align-items: center; }
+.assistant-form small { color: #65758a; }
+.assistant-form button { border: 0; border-radius: 8px; background: #3d7fff; color: white; cursor: pointer; font-weight: 700; padding: 9px 20px; }
+@media (max-width: 800px) { .assistant-message { max-width: 95%; } }

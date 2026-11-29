@@ -2,16 +2,23 @@
 
 ## ADR-001 — Service decomposition
 
-TradeCore 2 is a distributed platform with four Spring Boot applications:
+TradeCore 2 is a distributed platform with four core Spring Boot applications and one optional application:
 
 - API gateway: authentication, JWT issuance, authorization, and HTTP/WebSocket routing.
 - Trading service: instruments, order lifecycle, idempotency, matching, trades, FIX, and execution events.
 - Risk service: pre-trade limits and post-trade exposure projections.
 - Account/settlement service: accounts, balances, positions, reservations, settlement, and transaction history.
+- AI assistant service (optional): local model orchestration, read-only tool calling, documentation retrieval, and explanations grounded in authorized service data.
 
 Each stateful service owns a PostgreSQL database. `tradecore-common` contains transport contracts, event records, shared enums, and JWT handling; it contains no persistence model. The Angular frontend talks only to the gateway.
 
 The former modular monolith is preserved under `legacy-monolith/` for comparison. It is not built by the root reactor.
+
+## ADR-007 — The AI assistant is optional and read-only
+
+The assistant uses Spring AI with a local Ollama model. It has no datasource and receives no Kafka events. Its fixed tool allowlist calls existing HTTP APIs, so data ownership remains with the core services and the core platform remains operational without the assistant or model.
+
+Every account-scoped tool verifies ownership from the caller's JWT-visible accounts. Risk tools additionally enforce risk/admin roles. Deterministic Java code performs financial correlation with `BigDecimal`; the model explains results but does not calculate authoritative balances. State-changing tools, generic SQL, and arbitrary network access are intentionally absent. Optional in-memory RAG indexes packaged Markdown documentation only.
 
 ## ADR-002 — Order admission is a compensating workflow
 

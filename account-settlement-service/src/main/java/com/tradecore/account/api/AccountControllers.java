@@ -8,6 +8,8 @@ public final class AccountControllers {private AccountControllers(){}
     @GetMapping("/accounts/{accountId}/snapshot") public AccountSnapshot snapshot(@PathVariable UUID accountId,@RequestParam UUID instrumentId){return service.snapshot(accountId,instrumentId);}
     @PostMapping("/reservations") public ReservationResult reserve(@Valid @RequestBody ReservationRequest request){return service.reserve(request);}
     @PostMapping("/reservations/release") public void release(@Valid @RequestBody ReleaseReservationRequest request){service.release(request);}
+    @GetMapping("/accounts/{accountId}/reconciliation") public ReconciliationView reconcile(@PathVariable UUID accountId){return service.reconcile(accountId);}
+    @GetMapping("/accounts/{accountId}/reservations") public List<ReservationView> reservations(@PathVariable UUID accountId){return service.reservations(accountId);}
   }
   @RestController @RequestMapping("/api/accounts") public static class Public {
     private final FinancialService service; public Public(FinancialService service){this.service=service;}
