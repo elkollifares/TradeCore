@@ -1,3 +1,5 @@
+.ai-tab-label { display: inline-flex; align-items: center; gap: 7px; }
+.ai-tab-label svg { width: 18px; height: 18px; fill: #74a4ff; }
 .assistant-shell { display: grid; gap: 18px; }
 .assistant-header { align-items: flex-start !important; }
 .assistant-header h2 { margin: 6px 0; }

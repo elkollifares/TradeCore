@@ -54,7 +54,15 @@ import {MarketChartComponent} from './market-chart.component';
             <mat-tab label="Risk"><div class="tab-body"><tc-risk/></div></mat-tab>
             <mat-tab label="Settlement"><div class="tab-body"><tc-settlements/></div></mat-tab>
             <mat-tab label="Performance"><div class="tab-body"><tc-performance/></div></mat-tab>
-            <mat-tab label="AI Assistant"><div class="tab-body"><tc-assistant/></div></mat-tab>
+            <mat-tab>
+              <ng-template mat-tab-label>
+                <span class="ai-tab-label" aria-label="AI Assistant">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v2h-2v2h4a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3h4V5H9V3Zm-2 6a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-7a1 1 0 0 0-1-1H7Zm2 3a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3Zm6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3Z"/></svg>
+                  AI Assistant
+                </span>
+              </ng-template>
+              <div class="tab-body"><tc-assistant/></div>
+            </mat-tab>
           </mat-tab-group></section>
         }
       </main>
