@@ -76,7 +76,7 @@ class TradeCoreToolsTest {
         .collect(Collectors.toSet());
 
     assertThat(toolNames).containsExactlyInAnyOrder("getAccountBalance", "getPortfolioPositions",
-        "getOrderHistory", "getOrderDetails", "getSettlementHistory", "getSettlementStatus",
+        "getTradeHistory", "getOrderHistory", "getOrderDetails", "getSettlementHistory", "getSettlementStatus",
         "getRiskExposure", "getInstrumentDetails", "getTradingSummary", "checkAccountConsistency");
     assertThat(toolNames).noneMatch(name -> name.matches("(?i).*(submit|cancel|modify|release|execute).*"));
   }

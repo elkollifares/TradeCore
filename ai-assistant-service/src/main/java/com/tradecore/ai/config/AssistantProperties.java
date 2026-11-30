@@ -14,7 +14,7 @@ import java.time.Duration;
 @ConfigurationProperties("tradecore.ai")
 public class AssistantProperties {
   @NotBlank private String model = "qwen3:4b";
-  @NotNull private Duration timeout = Duration.ofSeconds(45);
+  @NotNull private Duration timeout = Duration.ofSeconds(90);
   @Min(1) @Max(120) private int requestsPerMinute = 12;
   @Min(100) @Max(10000) private int maxPromptLength = 2000;
   @Valid private Rag rag = new Rag();

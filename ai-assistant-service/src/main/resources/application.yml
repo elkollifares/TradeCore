@@ -10,7 +10,7 @@ spring:
         model: '${OLLAMA_MODEL:qwen3:4b}'
         temperature: '${OLLAMA_TEMPERATURE:0.1}'
         num-ctx: '${OLLAMA_CONTEXT_SIZE:4096}'
-        num-predict: '${OLLAMA_MAX_TOKENS:700}'
+        num-predict: '${OLLAMA_MAX_TOKENS:128}'
         keep-alive: '${OLLAMA_KEEP_ALIVE:2m}'
 security:
   jwt.secret: '${JWT_SECRET:development-only-secret-change-me-32-bytes-minimum}'
@@ -21,7 +21,7 @@ services:
   risk-url: '${RISK_SERVICE_URL:http://localhost:8082}'
 tradecore.ai:
   model: '${OLLAMA_MODEL:qwen3:4b}'
-  timeout: '${AI_REQUEST_TIMEOUT:45s}'
+  timeout: '${AI_REQUEST_TIMEOUT:90s}'
   requests-per-minute: '${AI_REQUESTS_PER_MINUTE:12}'
   max-prompt-length: 2000
   rag:

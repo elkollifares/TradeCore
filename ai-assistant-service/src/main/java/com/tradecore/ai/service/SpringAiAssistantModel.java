@@ -23,7 +23,7 @@ public class SpringAiAssistantModel implements AssistantModel {
       Distinguish eventual states: FILLED means matched; SETTLED means cash and positions were posted.
       Keep answers concise, name relevant order/trade IDs when available, and explain uncertainty.
 
-      Optional documentation context (not live financial data):
+      Authorized context:
       %s
       """;
 
@@ -41,8 +41,7 @@ public class SpringAiAssistantModel implements AssistantModel {
         .system(systemPrompt(documentationContext))
         .user(userPrompt(question, model))
         .tools(tools)
-        .call()
-        .content();
+        .call().content();
   }
 
   static String systemPrompt(String documentationContext) {

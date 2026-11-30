@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -38,14 +39,14 @@ class AssistantServiceTest {
     DocumentationReference reference = new DocumentationReference("docs/ARCHITECTURE.md",
         "Settlement is eventual and idempotent.", 0.9);
     AssistantService service = service(model, question -> List.of(reference), new AssistantProperties());
-    when(model.answer(eq("Explain settlement"), any(), any())).thenReturn("Grounded answer");
+    when(model.answer(eq("Explain the architecture"), any(), any())).thenReturn("Grounded answer");
 
-    var response = service.chat("Explain settlement", caller());
+    var response = service.chat("Explain the architecture", caller());
 
     assertThat(response.answer()).isEqualTo("Grounded answer");
     assertThat(response.references()).containsExactly(reference);
     ArgumentCaptor<String> context = ArgumentCaptor.forClass(String.class);
-    verify(model).answer(eq("Explain settlement"), context.capture(), any());
+    verify(model).answer(eq("Explain the architecture"), context.capture(), any());
     assertThat(context.getValue()).contains("docs/ARCHITECTURE.md", "eventual");
   }
 
@@ -60,7 +61,7 @@ class AssistantServiceTest {
     });
 
     assertThatThrownBy(() -> service(model, question -> List.of(), properties)
-        .chat("Explain my portfolio", caller()))
+        .chat("Explain an unusual scenario", caller()))
         .isInstanceOf(AssistantUnavailableException.class)
         .hasMessageContaining("timeout");
   }
@@ -72,7 +73,7 @@ class AssistantServiceTest {
         "token eyJabcdefghijklmno.abcdefghijklmno.abcdefghijklmno");
 
     var response = service(model, question -> List.of(), new AssistantProperties())
-        .chat("Explain my portfolio", caller());
+        .chat("Explain a custom scenario", caller());
 
     assertThat(response.answer()).contains("[REDACTED_TOKEN]").doesNotContain("eyJ");
   }
@@ -89,6 +90,17 @@ class AssistantServiceTest {
         .isEqualTo("Explain my cash\n/no_think");
     assertThat(SpringAiAssistantModel.userPrompt("Explain my cash", "llama3.2"))
         .isEqualTo("Explain my cash");
+  }
+
+  @Test
+  void answersSuggestedQuestionsDirectlyFromLiveDataWithoutCallingTheModel() {
+    AssistantModel model = mock(AssistantModel.class);
+
+    var response = service(model, question -> List.of(), new AssistantProperties())
+        .chat("Explain my portfolio", caller());
+
+    assertThat(response.answer()).contains("No authorized trading account");
+    verify(model, never()).answer(any(), any(), any());
   }
 
   private AssistantService service(AssistantModel model, DocumentationRetriever documentation,

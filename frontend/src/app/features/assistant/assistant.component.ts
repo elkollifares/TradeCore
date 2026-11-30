@@ -20,7 +20,7 @@ interface ChatMessage {
   template: `
     <section class="assistant-shell" aria-label="TradeCore AI Assistant">
       <header class="assistant-header">
-        <div><span class="eyebrow">LOCAL AI · READ ONLY</span><h2>TradeCore Assistant</h2>
+        <div><h2>TradeCore Assistant</h2>
           <p>Ask for grounded explanations based on your authorized trading data.</p></div>
         <button class="text-button" type="button" (click)="clear()" [disabled]="loading || messages.length === 0">Clear</button>
       </header>

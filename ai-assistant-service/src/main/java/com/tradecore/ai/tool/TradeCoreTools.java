@@ -54,6 +54,11 @@ public class TradeCoreTools {
         account -> client.positions(caller, account.id())));
   }
 
+  @Tool(description = "Get actual executed trades for every account owned by the authenticated user.")
+  public List<TradeView> getTradeHistory() {
+    return authorizedTrades();
+  }
+
   @Tool(description = "Get the authenticated user's order history, including rejection reasons and fill status.")
   public List<OrderView> getOrderHistory() {
     return accounts().stream().flatMap(account -> client.orders(caller, account.id()).stream()).toList();

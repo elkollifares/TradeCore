@@ -14,11 +14,14 @@ Angular AI tab
     -> AI Assistant
       -> prompt guard + per-user rate limit
       -> optional documentation retrieval
-      -> Qwen3 through Ollama
-      -> allowlisted Spring AI tool calls
-        -> Trading / Account / Risk REST APIs
+      -> suggested data question: deterministic explanation from authorized REST APIs
+      -> free-form question: Qwen3 through Ollama
+        -> allowlisted Spring AI tool calls
+          -> Trading / Account / Risk REST APIs
       -> output secret redaction
 ```
+
+The six suggested dashboard questions use deterministic formatting of current authorized API data. This keeps those common diagnostics fast and available on low-memory machines. They are not mock or hard-coded financial answers. Every other question continues through Spring AI, Ollama, and the read-only tool-calling allowlist, preserving the generative assistant behavior.
 
 Account-scoped tools first load `/api/accounts` with the caller's JWT and reject identifiers the caller does not own. Internal reconciliation and reservation endpoints are called only after that ownership check and require the same internal service key used by other trusted services. Risk exposure requires `ROLE_ADMIN` or `ROLE_RISK_MANAGER`.
 
@@ -40,14 +43,24 @@ Reconciliation correlates service-owned API responses. It identifies open orders
 | --- | --- | --- |
 | `OLLAMA_BASE_URL` | `http://host.docker.internal:11434` in Compose | Ollama endpoint |
 | `OLLAMA_MODEL` | `qwen3:4b` | Local chat/tool model |
-| `AI_REQUEST_TIMEOUT` | `45s` | End-to-end generation deadline |
+| `AI_REQUEST_TIMEOUT` | `90s` | End-to-end generation deadline |
 | `AI_REQUESTS_PER_MINUTE` | `12` | Per-authenticated-user rate limit |
 | `AI_RAG_ENABLED` | `false` | Enable local documentation retrieval |
 | `OLLAMA_EMBEDDING_MODEL` | `nomic-embed-text` | Optional embedding model |
 | `AI_SERVICE_MEMORY_LIMIT` | `768m` | Assistant container limit (model is separate) |
 | `OLLAMA_MEMORY_LIMIT` | `6g` | Optional Ollama container limit |
 
-The model context is capped at 4096 tokens and output at 700 tokens. Ollama is configured for one loaded model and one parallel request in the provided Compose profile to avoid memory pressure.
+The model context is capped at 4096 tokens and output at 128 tokens. Ollama is configured for one loaded model and one parallel request in the provided Compose profile to avoid memory pressure.
+
+`qwen3:4b` remains the recommended/default model when enough memory is available. A constrained machine can opt into `qwen3:0.6b` without changing application code:
+
+```bash
+docker compose exec ollama ollama pull qwen3:0.6b
+# set OLLAMA_MODEL=qwen3:0.6b in .env, then recreate only the AI service
+docker compose --profile ai --profile ollama up -d --no-deps --force-recreate ai-assistant-service
+```
+
+To return to the higher-quality model, pull `qwen3:4b`, set `OLLAMA_MODEL=qwen3:4b`, and recreate the AI service with the same command.
 
 ## Security and failure behavior
 
