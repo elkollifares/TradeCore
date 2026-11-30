@@ -83,6 +83,14 @@ class AssistantServiceTest {
         .contains("Always ground claims", "Never invent identifiers or values", "read-only", "reference");
   }
 
+  @Test
+  void disablesLengthyThinkingOnlyForQwen3Models() {
+    assertThat(SpringAiAssistantModel.userPrompt("Explain my cash", "qwen3:0.6b"))
+        .isEqualTo("Explain my cash\n/no_think");
+    assertThat(SpringAiAssistantModel.userPrompt("Explain my cash", "llama3.2"))
+        .isEqualTo("Explain my cash");
+  }
+
   private AssistantService service(AssistantModel model, DocumentationRetriever documentation,
                                    AssistantProperties properties) {
     TradeCoreReadClient client = mock(TradeCoreReadClient.class);

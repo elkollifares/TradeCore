@@ -75,7 +75,7 @@ export class AssistantComponent {
     this.message.reset('');
     this.error = '';
     this.loading = true;
-    this.api.assistant(content).pipe(timeout({first: 50_000}), finalize(() => this.loading = false)).subscribe({
+    this.api.assistant(content).pipe(timeout({first: 100_000}), finalize(() => this.loading = false)).subscribe({
       next: response => this.messages = [...this.messages, {role: 'assistant', content: response.answer, references: response.references}],
       error: error => this.error = this.errorMessage(error)
     });
