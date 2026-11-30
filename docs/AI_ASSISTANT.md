@@ -25,6 +25,8 @@ The six suggested dashboard questions use deterministic formatting of current au
 
 Account-scoped tools first load `/api/accounts` with the caller's JWT and reject identifiers the caller does not own. Internal reconciliation and reservation endpoints are called only after that ownership check and require the same internal service key used by other trusted services. Risk exposure requires `ROLE_ADMIN` or `ROLE_RISK_MANAGER`.
 
+Tool results retain UUIDs for service calls and audit traceability, but also resolve accounts through the read-only `/api/accounts/references` directory and instruments through `/api/instruments`. User-facing explanations therefore prefer account references such as `DEMO-BUY-001` and symbols such as `ACME`. Ordinary traders receive only their own account references; `ADMIN` and `RISK_MANAGER` can resolve the accounts present in authorized risk exposure.
+
 ## Read-only tool allowlist
 
 - account balance and portfolio positions

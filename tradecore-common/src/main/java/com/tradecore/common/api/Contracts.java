@@ -19,6 +19,7 @@ public final class Contracts {
   public record ReservationView(UUID orderId,UUID instrumentId,Side side,long remainingQuantity,BigDecimal remainingCash,ReservationStatus status) {}
   public record ReleaseReservationRequest(UUID operationId,UUID orderId,String reason) {}
   public record TradeView(UUID id,UUID buyOrderId,UUID sellOrderId,UUID instrumentId,long quantity,BigDecimal price,Instant executedAt) {}
+  public record AccountReferenceView(UUID id,String accountNumber) {}
   public record AccountView(UUID id,String accountNumber,BigDecimal availableCash,BigDecimal reservedCash) {}
   public record PositionView(UUID instrumentId,long quantity,long reservedQuantity) {}
   public record SettlementView(UUID id,UUID tradeId,SettlementStatus status,String failureReason,Instant createdAt) {}

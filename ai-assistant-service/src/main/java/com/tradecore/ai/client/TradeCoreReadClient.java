@@ -2,6 +2,7 @@ package com.tradecore.ai.client;
 
 import com.tradecore.ai.api.AssistantContracts.CallerContext;
 import com.tradecore.common.api.Contracts.AccountView;
+import com.tradecore.common.api.Contracts.AccountReferenceView;
 import com.tradecore.common.api.Contracts.OrderView;
 import com.tradecore.common.api.Contracts.PositionView;
 import com.tradecore.common.api.Contracts.ReconciliationView;
@@ -41,6 +42,11 @@ public class TradeCoreReadClient {
 
   public List<AccountView> accounts(CallerContext caller) {
     return getList(accounts, "/api/accounts", caller, new ParameterizedTypeReference<>() {});
+  }
+
+  public List<AccountReferenceView> accountReferences(CallerContext caller) {
+    return getList(accounts, "/api/accounts/references", caller,
+        new ParameterizedTypeReference<>() {});
   }
 
   public List<PositionView> positions(CallerContext caller, UUID accountId) {

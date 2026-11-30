@@ -7,7 +7,8 @@ import {MatTabsModule} from '@angular/material/tabs';
 import {finalize, forkJoin, timeout, TimeoutError} from 'rxjs';
 import {AuthService} from '../../core/auth.service';
 import {ExecutionSocket} from '../../core/execution-socket.service';
-import {Account, Instrument, Order, Position} from '../../core/models';
+import {accountReference, instrumentSymbol} from '../../core/display-labels';
+import {Account, AccountReference, Instrument, Order, Position} from '../../core/models';
 import {TradeCoreApi} from '../../core/tradecore-api.service';
 import {AssistantComponent} from '../assistant/assistant.component';
 import {OrderTicketComponent} from '../orders/order-ticket.component';
@@ -40,18 +41,18 @@ import {MarketChartComponent} from './market-chart.component';
             <div class="hero-metric"><span>Available cash</span><strong>{{totalAvailable | number:'1.2-2'}}</strong><small>{{totalReserved | number:'1.2-2'}} reserved</small></div>
           </section>
           <div class="primary-grid"><tc-order-ticket [accounts]="accounts" [instruments]="instruments" (created)="orderCreated($event)"/><tc-market-chart/></div>
-          <tc-portfolio [accounts]="accounts" [positions]="positions"/>
+          <tc-portfolio [accounts]="accounts" [instruments]="instruments" [positions]="positions"/>
           <section class="panel workspace"><mat-tab-group animationDuration="150ms">
             <mat-tab label="Orders"><div class="tab-body"><table>
-              <thead><tr><th>Created</th><th>Side</th><th>Type</th><th class="right">Qty</th><th class="right">Filled</th><th>Status</th><th></th></tr></thead>
+              <thead><tr><th>Created</th><th>Account</th><th>Instrument</th><th>Side</th><th>Type</th><th class="right">Qty</th><th class="right">Filled</th><th>Status</th><th></th></tr></thead>
               <tbody>@for (order of orders; track order.id) {<tr>
-                <td>{{order.createdAt | date:'shortTime'}}</td><td><span class="side" [class.sell]="order.side === 'SELL'">{{order.side}}</span></td>
+                <td>{{order.createdAt | date:'shortTime'}}</td><td>{{accountLabel(order.accountId)}}</td><td>{{instrumentLabel(order.instrumentId)}}</td><td><span class="side" [class.sell]="order.side === 'SELL'">{{order.side}}</span></td>
                 <td>{{order.type}} @if (order.limitPrice) {<small>&#64; {{order.limitPrice}}</small>}</td><td class="right">{{order.quantity}}</td>
                 <td class="right">{{order.filledQuantity}}</td><td><span class="status" [class.good]="order.status === 'FILLED'">{{order.status}}</span></td>
                 <td class="right">@if (order.status === 'ACCEPTED' || order.status === 'PARTIALLY_FILLED') {<button class="text-button danger" (click)="cancel(order)">Cancel</button>}</td>
-              </tr>} @empty {<tr><td colspan="7" class="empty">No orders submitted</td></tr>}</tbody>
+              </tr>} @empty {<tr><td colspan="9" class="empty">No orders submitted</td></tr>}</tbody>
             </table></div></mat-tab>
-            <mat-tab label="Risk"><div class="tab-body"><tc-risk/></div></mat-tab>
+            <mat-tab label="Risk"><div class="tab-body"><tc-risk [accountReferences]="accountReferences" [instruments]="instruments"/></div></mat-tab>
             <mat-tab label="Settlement"><div class="tab-body"><tc-settlements/></div></mat-tab>
             <mat-tab label="Performance"><div class="tab-body"><tc-performance/></div></mat-tab>
             <mat-tab>
@@ -75,6 +76,7 @@ export class DashboardComponent {
   private readonly socket = inject(ExecutionSocket);
   private readonly destroyRef = inject(DestroyRef);
   accounts: Account[] = [];
+  accountReferences: AccountReference[] = [];
   instruments: Instrument[] = [];
   positions: Position[] = [];
   orders: Order[] = [];
@@ -84,6 +86,8 @@ export class DashboardComponent {
 
   get totalAvailable() { return this.accounts.reduce((total, account) => total + account.availableCash, 0); }
   get totalReserved() { return this.accounts.reduce((total, account) => total + account.reservedCash, 0); }
+  accountLabel(accountId: string) { return accountReference(this.accountReferences, accountId); }
+  instrumentLabel(instrumentId: string) { return instrumentSymbol(this.instruments, instrumentId); }
 
   ngOnInit() {
     this.load();
@@ -95,9 +99,12 @@ export class DashboardComponent {
   load() {
     this.loading = true;
     this.error = '';
-    forkJoin({accounts: this.api.accounts(), instruments: this.api.instruments()})
+    forkJoin({accounts: this.api.accounts(), accountReferences: this.api.accountReferences(),
+      instruments: this.api.instruments()})
       .pipe(timeout({first: 10_000}), finalize(() => this.loading = false))
-      .subscribe({next: result => { this.accounts = result.accounts; this.instruments = result.instruments; this.refreshAccount(); },
+      .subscribe({next: result => { this.accounts = result.accounts;
+        this.accountReferences = result.accountReferences; this.instruments = result.instruments;
+        this.refreshAccount(); },
         error: error => this.error = this.errorMessage(error)});
   }
   refreshAccount() {

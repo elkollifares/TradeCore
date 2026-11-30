@@ -14,6 +14,7 @@ public final class AccountControllers {private AccountControllers(){}
   @RestController @RequestMapping("/api/accounts") public static class Public {
     private final FinancialService service; public Public(FinancialService service){this.service=service;}
     @GetMapping public List<AccountView> mine(Authentication auth){return service.accounts(auth.getName());}
+    @GetMapping("/references") public List<AccountReferenceView> references(Authentication auth){boolean privileged=auth.getAuthorities().stream().anyMatch(authority->authority.getAuthority().equals("ROLE_ADMIN")||authority.getAuthority().equals("ROLE_RISK_MANAGER"));return service.accountReferences(auth.getName(),privileged);}
     @GetMapping("/{id}/positions") public List<PositionView> positions(@PathVariable UUID id,Authentication auth){return service.positions(id,auth.getName());}
     @GetMapping("/{id}/transactions") public List<TransactionView> history(@PathVariable UUID id,Authentication auth){return service.history(id,auth.getName());}
   }

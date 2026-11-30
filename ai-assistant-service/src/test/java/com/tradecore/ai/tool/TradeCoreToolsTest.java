@@ -3,9 +3,11 @@ package com.tradecore.ai.tool;
 import com.tradecore.ai.api.AssistantContracts.CallerContext;
 import com.tradecore.ai.api.AssistantExceptions.UnauthorizedDataAccessException;
 import com.tradecore.ai.client.TradeCoreReadClient;
+import com.tradecore.ai.client.TradeCoreReadClient.InstrumentView;
 import com.tradecore.ai.client.TradeCoreReadClient.RiskExposure;
 import com.tradecore.ai.service.FinancialReconciliationService;
 import com.tradecore.common.api.Contracts.AccountView;
+import com.tradecore.common.api.Contracts.AccountReferenceView;
 import com.tradecore.common.api.Contracts.OrderView;
 import com.tradecore.common.api.Contracts.PositionView;
 import com.tradecore.common.api.Contracts.TradeView;
@@ -64,12 +66,25 @@ class TradeCoreToolsTest {
   void riskManagersCanReadExposure() {
     TradeCoreReadClient client = mock(TradeCoreReadClient.class);
     CallerContext caller = caller(Set.of("ROLE_RISK_MANAGER"));
-    List<RiskExposure> exposure = List.of(new RiskExposure(BUYER, UUID.randomUUID(), 20,
+    UUID instrumentId = UUID.randomUUID();
+    List<RiskExposure> exposure = List.of(new RiskExposure(BUYER, instrumentId, 20,
         new BigDecimal("2000")));
     when(client.exposures(caller)).thenReturn(exposure);
+    when(client.accounts(caller)).thenReturn(List.of(
+        new AccountView(BUYER, "DEMO-BUY-001", BigDecimal.TEN, BigDecimal.ZERO)));
+    when(client.accountReferences(caller)).thenReturn(List.of(
+        new AccountReferenceView(BUYER, "DEMO-BUY-001")));
+    when(client.instruments(caller)).thenReturn(List.of(new InstrumentView(instrumentId, "ACME")));
 
     assertThat(new TradeCoreTools(client, new FinancialReconciliationService(), caller)
-        .getRiskExposure()).isEqualTo(exposure);
+        .getRiskExposure()).singleElement().satisfies(summary -> {
+          assertThat(summary.accountId()).isEqualTo(BUYER);
+          assertThat(summary.accountReference()).isEqualTo("DEMO-BUY-001");
+          assertThat(summary.instrumentId()).isEqualTo(instrumentId);
+          assertThat(summary.instrumentSymbol()).isEqualTo("ACME");
+          assertThat(summary.netQuantity()).isEqualTo(20);
+          assertThat(summary.grossNotional()).isEqualByComparingTo("2000");
+        });
   }
 
   @Test
@@ -84,6 +99,7 @@ class TradeCoreToolsTest {
     Instant now = Instant.now();
     when(client.accounts(caller)).thenReturn(List.of(
         new AccountView(BUYER, "DEMO-BUY-001", new BigDecimal("997000"), new BigDecimal("1000"))));
+    when(client.instruments(caller)).thenReturn(List.of(new InstrumentView(instrumentId, "ACME")));
     when(client.positions(caller, BUYER)).thenReturn(List.of(new PositionView(instrumentId, 20, 0)));
     when(client.trades(caller, BUYER)).thenReturn(List.of(
         new TradeView(firstTradeId, firstBuyOrder, UUID.randomUUID(), instrumentId, 10,
@@ -103,6 +119,8 @@ class TradeCoreToolsTest {
         .getPortfolioAcquisitionSummary();
 
     assertThat(summaries).singleElement().satisfies(summary -> {
+      assertThat(summary.accountReference()).isEqualTo("DEMO-BUY-001");
+      assertThat(summary.instrumentSymbol()).isEqualTo("ACME");
       assertThat(summary.currentShares()).isEqualTo(20);
       assertThat(summary.settledBoughtShares()).isEqualTo(20);
       assertThat(summary.grossPurchaseCost()).isEqualByComparingTo("2000");

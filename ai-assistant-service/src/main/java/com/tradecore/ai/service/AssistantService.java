@@ -10,13 +10,14 @@ import com.tradecore.ai.client.TradeCoreReadClient;
 import com.tradecore.ai.config.AssistantProperties;
 import com.tradecore.ai.rag.DocumentationRetriever;
 import com.tradecore.ai.tool.TradeCoreTools;
+import com.tradecore.ai.tool.TradeCoreTools.AccountConsistencySummary;
+import com.tradecore.ai.tool.TradeCoreTools.OrderSummary;
 import com.tradecore.ai.tool.TradeCoreTools.PortfolioAcquisitionSummary;
+import com.tradecore.ai.tool.TradeCoreTools.PortfolioPositionSummary;
+import com.tradecore.ai.tool.TradeCoreTools.SettlementSummary;
+import com.tradecore.ai.tool.TradeCoreTools.TradeSummary;
 import com.tradecore.ai.tool.TradeCoreTools.TradingSummary;
 import com.tradecore.common.api.Contracts.AccountView;
-import com.tradecore.common.api.Contracts.OrderView;
-import com.tradecore.common.api.Contracts.PositionView;
-import com.tradecore.common.api.Contracts.SettlementView;
-import com.tradecore.common.api.Contracts.TradeView;
 import com.tradecore.common.api.TradingTypes.OrderStatus;
 import com.tradecore.common.api.TradingTypes.Side;
 import org.slf4j.Logger;
@@ -176,20 +177,20 @@ public class AssistantService {
     if (containsAny(normalized, "consistency", "consistent", "reconcil", "cohérence")) {
       var reports = tools.checkAccountConsistency();
       return grounded("checkAccountConsistency", consistencyAnswer(reports),
-          reports.stream().map(report -> report.accountId().toString()).toList());
+          reports.stream().map(AccountConsistencySummary::accountReference).toList());
     }
     if (containsAny(normalized, "settlement", "settled", "règlement")) {
-      List<SettlementView> settlements = tools.getSettlementHistory();
+      List<SettlementSummary> settlements = tools.getSettlementHistory();
       return grounded("getSettlementHistory", settlementAnswer(settlements),
           settlements.stream().map(settlement -> settlement.tradeId().toString()).toList());
     }
     if (normalized.contains("order") || normalized.contains("ordre")) {
-      List<OrderView> orders = tools.getOrderHistory();
+      List<OrderSummary> orders = tools.getOrderHistory();
       return grounded("getOrderHistory", orderHistoryAnswer(orders),
           orders.stream().map(order -> order.id().toString()).toList());
     }
     if (normalized.contains("trade") || normalized.contains("transaction")) {
-      List<TradeView> trades = tools.getTradeHistory();
+      List<TradeSummary> trades = tools.getTradeHistory();
       return grounded("getTradeHistory", tradeHistoryAnswer(trades),
           trades.stream().map(trade -> trade.id().toString()).toList());
     }
@@ -233,15 +234,17 @@ public class AssistantService {
     lines.add("Portfolio acquisition explanation from settled TradeCore ledger entries:");
     for (PortfolioAcquisitionSummary summary : summaries) {
       if (summary.currentPositionAcquisitionCost() != null) {
-        lines.add("You own " + summary.currentShares() + " shares of instrument "
-            + summary.instrumentId() + " because " + summary.purchaseTradeIds().size()
+        lines.add("Account " + summary.accountReference() + " owns " + summary.currentShares()
+            + " shares of " + summary.instrumentSymbol() + " because "
+            + summary.purchaseTradeIds().size()
             + " settled BUY trades acquired " + summary.settledBoughtShares() + " shares. "
             + "The settled amount spent was " + money(summary.currentPositionAcquisitionCost())
             + " (" + money(summary.averagePurchasePrice()) + " per share). Purchase trades: "
             + summary.purchaseTradeIds() + ".");
       } else {
-        lines.add("Instrument " + summary.instrumentId() + " currently has " + summary.currentShares()
-            + " shares. Settled history shows " + summary.settledBoughtShares() + " shares bought for "
+        lines.add("Account " + summary.accountReference() + " currently has "
+            + summary.currentShares() + " shares of " + summary.instrumentSymbol()
+            + ". Settled history shows " + summary.settledBoughtShares() + " shares bought for "
             + money(summary.grossPurchaseCost()) + " and " + summary.settledSoldShares()
             + " shares sold for " + money(summary.saleProceeds()) + ". The remaining position's exact "
             + "cost basis cannot be derived safely from these aggregate ledger entries.");
@@ -269,21 +272,23 @@ public class AssistantService {
   }
 
   private static String portfolioAnswer(List<TradingSummary> summaries,
-                                        Map<UUID, List<PositionView>> positions) {
+                                        List<PortfolioPositionSummary> positions) {
     if (summaries.isEmpty()) return "No authorized trading account was found for your user.";
     List<String> lines = new ArrayList<>();
     lines.add("Portfolio summary from live TradeCore data:");
     for (TradingSummary summary : summaries) {
-      lines.add("Account " + summary.accountId() + ": available cash " + money(summary.availableCash())
+      lines.add("Account " + summary.accountReference() + ": available cash "
+          + money(summary.availableCash())
           + ", reserved cash " + money(summary.reservedCash()) + ", " + summary.totalShares()
           + " shares (" + summary.reservedShares() + " reserved), " + summary.openOrders()
           + " open orders, and " + summary.settledTrades() + " of " + summary.executedTrades()
           + " executed trades settled.");
-      List<PositionView> accountPositions = positions.getOrDefault(summary.accountId(), List.of());
+      List<PortfolioPositionSummary> accountPositions = positions.stream()
+          .filter(position -> position.accountId().equals(summary.accountId())).toList();
       if (accountPositions.isEmpty()) {
         lines.add("Positions: none.");
       } else {
-        accountPositions.forEach(position -> lines.add("Position " + position.instrumentId() + ": "
+        accountPositions.forEach(position -> lines.add("Position " + position.instrumentSymbol() + ": "
             + position.quantity() + " shares, " + position.reservedQuantity() + " reserved."));
       }
     }
@@ -291,15 +296,15 @@ public class AssistantService {
   }
 
   private static String reservedCashAnswer(List<AccountView> accounts,
-      List<FinancialReconciliationService.ConsistencyReport> reports, List<OrderView> orders) {
+      List<AccountConsistencySummary> reports, List<OrderSummary> orders) {
     if (accounts.isEmpty()) return "No authorized trading account was found for your user.";
-    Map<UUID, FinancialReconciliationService.ConsistencyReport> byAccount = reports.stream()
-        .collect(java.util.stream.Collectors.toMap(
-            FinancialReconciliationService.ConsistencyReport::accountId, report -> report));
+    Map<UUID, AccountConsistencySummary> byAccount = reports.stream()
+        .collect(java.util.stream.Collectors.toMap(AccountConsistencySummary::accountId,
+            report -> report));
     List<String> lines = new ArrayList<>();
     for (AccountView account : accounts) {
       var report = byAccount.get(account.id());
-      lines.add("Account " + account.id() + " has " + money(account.reservedCash())
+      lines.add("Account " + account.accountNumber() + " has " + money(account.reservedCash())
           + " reserved and " + money(account.availableCash()) + " available.");
       if (report == null) {
         lines.add("A consistency report is not available for this account.");
@@ -308,13 +313,14 @@ public class AssistantService {
       } else {
         lines.add("Live order reservations account for " + money(report.liveReservationCash())
             + "; orphaned cash is " + money(report.orphanedCash()) + ".");
-        List<OrderView> activeBuyOrders = orders.stream()
+        List<OrderSummary> activeBuyOrders = orders.stream()
             .filter(order -> order.accountId().equals(account.id()) && order.side() == Side.BUY)
             .filter(order -> order.status() == OrderStatus.ACCEPTED
                 || order.status() == OrderStatus.PARTIALLY_FILLED)
             .toList();
-        activeBuyOrders.forEach(order -> lines.add("Open BUY order " + order.id() + " has "
-            + (order.quantity() - order.filledQuantity()) + " shares remaining at "
+        activeBuyOrders.forEach(order -> lines.add("Open BUY order " + order.id() + " for "
+            + order.instrumentSymbol() + " has " + (order.quantity() - order.filledQuantity())
+            + " shares remaining at "
             + money(order.limitPrice()) + "."));
         if (!report.orphanedOrderIds().isEmpty()) {
           lines.add("Orders with orphaned reservations: " + report.orphanedOrderIds() + ".");
@@ -325,69 +331,72 @@ public class AssistantService {
     return String.join("\n", lines);
   }
 
-  private static String rejectedOrdersAnswer(List<OrderView> orders) {
+  private static String rejectedOrdersAnswer(List<OrderSummary> orders) {
     if (orders.isEmpty()) return "No rejected orders were found in your authorized order history.";
     List<String> lines = new ArrayList<>();
     lines.add("Rejected orders from live TradeCore data:");
-    orders.forEach(order -> lines.add("Order " + order.id() + ": " + order.side() + " "
-        + order.quantity() + " shares of " + order.instrumentId() + " at "
+    orders.forEach(order -> lines.add("Order " + order.id() + " for account "
+        + order.accountReference() + ": " + order.side() + " " + order.quantity()
+        + " shares of " + order.instrumentSymbol() + " at "
         + money(order.limitPrice()) + ". Reason: "
         + (order.rejectionReason() == null || order.rejectionReason().isBlank()
             ? "no rejection reason was recorded" : order.rejectionReason()) + "."));
     return String.join("\n", lines);
   }
 
-  private static String orderHistoryAnswer(List<OrderView> orders) {
+  private static String orderHistoryAnswer(List<OrderSummary> orders) {
     if (orders.isEmpty()) return "No orders were found in your authorized order history.";
     List<String> lines = new ArrayList<>();
     lines.add("Order history from live TradeCore data:");
-    orders.forEach(order -> lines.add("Order " + order.id() + ": " + order.side() + " "
-        + order.quantity() + " shares of " + order.instrumentId() + " at "
+    orders.forEach(order -> lines.add("Order " + order.id() + " for account "
+        + order.accountReference() + ": " + order.side() + " " + order.quantity()
+        + " shares of " + order.instrumentSymbol() + " at "
         + money(order.limitPrice()) + ", status " + order.status()
         + (order.rejectionReason() == null || order.rejectionReason().isBlank()
             ? "." : ", reason " + order.rejectionReason() + ".")));
     return String.join("\n", lines);
   }
 
-  private static String tradeHistoryAnswer(List<TradeView> trades) {
+  private static String tradeHistoryAnswer(List<TradeSummary> trades) {
     if (trades.isEmpty()) return "No executed trades were found for your authorized accounts.";
     List<String> lines = new ArrayList<>();
     lines.add("Executed trades from live TradeCore data:");
     trades.forEach(trade -> lines.add("Trade " + trade.id() + ": " + trade.quantity()
-        + " shares of " + trade.instrumentId() + " at " + money(trade.price())
+        + " shares of " + trade.instrumentSymbol() + " at " + money(trade.price())
         + ", executed " + trade.executedAt() + "."));
     return String.join("\n", lines);
   }
 
-  private static String todaysTradesAnswer(List<TradeView> trades) {
+  private static String todaysTradesAnswer(List<TradeSummary> trades) {
     LocalDate todayUtc = LocalDate.now(ZoneOffset.UTC);
-    List<TradeView> today = trades.stream().filter(trade -> trade.executedAt() != null
+    List<TradeSummary> today = trades.stream().filter(trade -> trade.executedAt() != null
         && trade.executedAt().atZone(ZoneOffset.UTC).toLocalDate().equals(todayUtc)).toList();
     if (today.isEmpty()) return "No executed trades were found today (UTC).";
     List<String> lines = new ArrayList<>();
     lines.add("Today's executed trades (UTC) from live TradeCore data:");
     today.forEach(trade -> lines.add("Trade " + trade.id() + ": " + trade.quantity()
-        + " shares of " + trade.instrumentId() + " at " + money(trade.price())
+        + " shares of " + trade.instrumentSymbol() + " at " + money(trade.price())
         + ", executed " + trade.executedAt() + "."));
     return String.join("\n", lines);
   }
 
-  private static String settlementAnswer(List<SettlementView> settlements) {
+  private static String settlementAnswer(List<SettlementSummary> settlements) {
     if (settlements.isEmpty()) return "No settlement records were found for your authorized trades.";
     List<String> lines = new ArrayList<>();
     lines.add("Settlement status from live TradeCore data:");
-    settlements.forEach(settlement -> lines.add("Trade " + settlement.tradeId() + ": "
-        + settlement.status() + (settlement.failureReason() == null
+    settlements.forEach(settlement -> lines.add("Trade " + settlement.tradeId() + " for "
+        + settlement.instrumentSymbol() + ": " + settlement.status()
+        + (settlement.failureReason() == null
         || settlement.failureReason().isBlank() ? "." : " — " + settlement.failureReason() + ".")));
     return String.join("\n", lines);
   }
 
   private static String consistencyAnswer(
-      List<FinancialReconciliationService.ConsistencyReport> reports) {
+      List<AccountConsistencySummary> reports) {
     if (reports.isEmpty()) return "No authorized trading account was found for your user.";
     List<String> lines = new ArrayList<>();
     for (var report : reports) {
-      lines.add("Account " + report.accountId() + " is "
+      lines.add("Account " + report.accountReference() + " is "
           + (report.consistent() ? "consistent." : "not consistent."));
       if (!report.orphanedOrderIds().isEmpty()) {
         lines.add("Orders with orphaned reservations: " + report.orphanedOrderIds() + ".");

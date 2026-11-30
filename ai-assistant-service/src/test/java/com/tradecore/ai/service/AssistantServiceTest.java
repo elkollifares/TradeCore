@@ -4,6 +4,7 @@ import com.tradecore.ai.api.AssistantContracts.CallerContext;
 import com.tradecore.ai.api.AssistantContracts.DocumentationReference;
 import com.tradecore.ai.api.AssistantExceptions.AssistantUnavailableException;
 import com.tradecore.ai.client.TradeCoreReadClient;
+import com.tradecore.ai.client.TradeCoreReadClient.InstrumentView;
 import com.tradecore.ai.config.AssistantProperties;
 import com.tradecore.ai.rag.DocumentationRetriever;
 import com.tradecore.common.api.Contracts.AccountView;
@@ -89,7 +90,8 @@ class AssistantServiceTest {
   @Test
   void systemPromptRequiresGroundedNonFabricatedAnswers() {
     assertThat(SpringAiAssistantModel.systemPrompt("reference"))
-        .contains("Always ground claims", "Never invent identifiers or values", "read-only", "reference");
+        .contains("Always ground claims", "Never invent identifiers or values", "read-only", "reference",
+            "accountReference/accountNumber", "instrumentSymbol");
   }
 
   @Test
@@ -124,7 +126,8 @@ class AssistantServiceTest {
     ArgumentCaptor<String> context = ArgumentCaptor.forClass(String.class);
     verify(model).answer(any(), context.capture(), any());
     assertThat(context.getValue()).contains("AUTHORIZED LIVE TOOL RESULT", "20 shares",
-        "settled amount spent was $2000", "$100 per share");
+        "DEMO-BUY-001", "ACME", "settled amount spent was $2000", "$100 per share")
+        .doesNotContain(instrumentId().toString());
   }
 
   @Test
@@ -140,7 +143,9 @@ class AssistantServiceTest {
     var response = service(model, acquisitionClient(), question -> List.of(), properties)
         .chat("Why do I have 20 shares and how much money did I spend to acquire them?", caller());
 
-    assertThat(response.answer()).contains("20 shares", "$2000", "$100 per share")
+    assertThat(response.answer()).contains("DEMO-BUY-001", "ACME", "20 shares", "$2000",
+        "$100 per share")
+        .doesNotContain(instrumentId().toString())
         .contains("Rejected, cancelled and still-open orders are not counted");
   }
 
@@ -164,7 +169,8 @@ class AssistantServiceTest {
     var response = service(model, client, question -> List.of(), properties)
         .chat("How much available cash is in my account?", caller);
 
-    assertThat(response.answer()).contains("$997000 available", "No cash is currently reserved");
+    assertThat(response.answer()).contains("DEMO-BUY-001", "$997000 available",
+        "No cash is currently reserved").doesNotContain(accountId.toString());
   }
 
   private AssistantService service(AssistantModel model, DocumentationRetriever documentation,
@@ -184,13 +190,14 @@ class AssistantServiceTest {
   private static TradeCoreReadClient acquisitionClient() {
     TradeCoreReadClient client = mock(TradeCoreReadClient.class);
     UUID accountId = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
-    UUID instrumentId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    UUID instrumentId = instrumentId();
     UUID firstTradeId = UUID.fromString("63c3e6b6-b106-4002-8b53-5424518bfbb1");
     UUID secondTradeId = UUID.fromString("2e0efac2-3aef-4e34-aac4-a58b57918ad3");
     CallerContext caller = caller();
     Instant now = Instant.now();
     when(client.accounts(caller)).thenReturn(List.of(
         new AccountView(accountId, "DEMO-BUY-001", new BigDecimal("997000"), new BigDecimal("1000"))));
+    when(client.instruments(caller)).thenReturn(List.of(new InstrumentView(instrumentId, "ACME")));
     when(client.positions(caller, accountId)).thenReturn(List.of(new PositionView(instrumentId, 20, 0)));
     when(client.trades(caller, accountId)).thenReturn(List.of(
         new TradeView(firstTradeId, UUID.randomUUID(), UUID.randomUUID(), instrumentId, 10,
@@ -203,6 +210,10 @@ class AssistantServiceTest {
         new TransactionView(UUID.randomUUID(), accountId, secondTradeId, "TRADE_BUY",
             new BigDecimal("-1000"), 10, now)));
     return client;
+  }
+
+  private static UUID instrumentId() {
+    return UUID.fromString("11111111-1111-1111-1111-111111111111");
   }
 
   private static CallerContext caller() {
