@@ -96,7 +96,7 @@ Suggested questions provide quick explanations grounded in the authenticated use
 
 ![TradeCore AI Assistant answering suggested portfolio and cash-reservation questions with live account and instrument data](docs/assets/tradecore-ai-suggested-questions.png)
 
-The assistant also accepts personalized, free-form questions through Spring AI, Ollama, and read-only Tool Calling. This example asks for the portfolio's acquisition cost and average purchase price, then requests the IDs of successfully settled purchase trades.
+The assistant also accepts personalized, free-form questions through **Spring AI, Ollama, and Secure Tool Calling**. This example asks for the portfolio's acquisition cost and average purchase price, then requests the IDs of successfully settled purchase trades.
 
 ![TradeCore AI Assistant answering personalized questions about acquisition cost, average price, and settled trade IDs](docs/assets/tradecore-ai-custom-questions.png)
 
@@ -115,7 +115,7 @@ docker compose up -d --build
 docker compose --profile ai up -d --build ai-assistant-service api-gateway frontend
 ```
 
-The AI service uses `http://host.docker.internal:11434` by default. Qwen3 4B is the recommended/default model; allow roughly 4–6 GB of free memory for the model and runtime in addition to the TradeCore stack. On a constrained machine, pull `qwen3:1.7b` or `qwen3:0.6b` and set `OLLAMA_MODEL` to that tag. Free-form questions always continue through Spring AI, Ollama, and read-only tool calling regardless of the configured model.
+The AI service uses `http://host.docker.internal:11434` by default. Qwen3 4B is the recommended/default model; allow roughly 4–6 GB of free memory for the model and runtime in addition to the TradeCore stack. On a constrained machine, pull `qwen3:1.7b` or `qwen3:0.6b` and set `OLLAMA_MODEL` to that tag. Free-form questions always continue through **Spring AI, Ollama, and Secure Tool Calling** regardless of the configured model.
 
 ### Linux or fully containerized Ollama
 
