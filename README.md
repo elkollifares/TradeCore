@@ -90,6 +90,16 @@ Submit a seller LIMIT at 100 with the seller token to cross the book. Reusing th
 
 The **AI Assistant** dashboard tab uses Spring AI tool calling and a local Ollama model. It can explain authorized accounts, positions, orders, trades, settlements, risk exposure, and reconciliation results. Tools call existing service APIs and never connect directly to a database. The model cannot submit/cancel orders, reserve/release funds, settle trades, or run arbitrary SQL.
 
+### Grounded assistant demonstrations
+
+Suggested questions provide quick explanations grounded in the authenticated user's live TradeCore data. The assistant presents readable references such as `DEMO-BUY-001` and `ACME` while retaining order and trade IDs when they are useful for traceability.
+
+![TradeCore AI Assistant answering suggested portfolio and cash-reservation questions with live account and instrument data](docs/assets/tradecore-ai-suggested-questions.png)
+
+The assistant also accepts personalized, free-form questions through Spring AI, Ollama, and read-only Tool Calling. This example asks for the portfolio's acquisition cost and average purchase price, then requests the IDs of successfully settled purchase trades.
+
+![TradeCore AI Assistant answering personalized questions about acquisition cost, average price, and settled trade IDs](docs/assets/tradecore-ai-custom-questions.png)
+
 The core trading stack does not depend on Ollama. If the model is stopped, all non-AI features remain available and assistant requests return a clean `503` response.
 
 ### macOS with native Ollama
