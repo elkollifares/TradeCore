@@ -50,7 +50,7 @@ interface ChatMessage {
       <form class="assistant-form" (ngSubmit)="send()">
         <label for="assistant-message">Message</label>
         <textarea id="assistant-message" [formControl]="message" maxlength="2000" rows="3"
-          placeholder="Why is my cash reserved?" (keydown.control.enter)="send()"></textarea>
+          placeholder="Why is my cash reserved?" (keydown.control.enter)="$event.preventDefault(); send()"></textarea>
         <div><small>{{message.value.length}} / 2000 · Ctrl+Enter to send</small>
           <button type="submit" [disabled]="loading || message.invalid">Send</button></div>
       </form>
@@ -72,11 +72,13 @@ export class AssistantComponent {
     const content = this.message.value.trim();
     if (!content || this.loading || this.message.invalid) return;
     this.messages = [...this.messages, {role: 'user', content}];
-    this.message.reset('');
     this.error = '';
     this.loading = true;
     this.api.assistant(content).pipe(timeout({first: 100_000}), finalize(() => this.loading = false)).subscribe({
-      next: response => this.messages = [...this.messages, {role: 'assistant', content: response.answer, references: response.references}],
+      next: response => {
+        this.messages = [...this.messages, {role: 'assistant', content: response.answer, references: response.references}];
+        if (this.message.value.trim() === content) this.message.reset('');
+      },
       error: error => this.error = this.errorMessage(error)
     });
   }
@@ -89,7 +91,11 @@ export class AssistantComponent {
       const body = error.error as {message?: string} | string | null;
       if (error.status === 429) return 'Too many requests. Please wait a minute before trying again.';
       if (error.status === 503) return 'The local AI model is unavailable. Check that Ollama and the configured model are running.';
-      return typeof body === 'string' ? body : body?.message ?? `Assistant request failed with HTTP ${error.status}.`;
+      if (error.status === 502 || error.status === 504) {
+        return 'The assistant gateway timed out. Your question has been kept so you can retry it.';
+      }
+      return typeof body === 'string' ? `Assistant request failed with HTTP ${error.status}.`
+        : body?.message ?? `Assistant request failed with HTTP ${error.status}.`;
     }
     return 'The assistant is temporarily unavailable.';
   }

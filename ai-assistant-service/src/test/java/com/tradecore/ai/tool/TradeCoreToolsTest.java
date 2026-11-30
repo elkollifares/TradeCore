@@ -7,6 +7,9 @@ import com.tradecore.ai.client.TradeCoreReadClient.RiskExposure;
 import com.tradecore.ai.service.FinancialReconciliationService;
 import com.tradecore.common.api.Contracts.AccountView;
 import com.tradecore.common.api.Contracts.OrderView;
+import com.tradecore.common.api.Contracts.PositionView;
+import com.tradecore.common.api.Contracts.TradeView;
+import com.tradecore.common.api.Contracts.TransactionView;
 import com.tradecore.common.api.TradingTypes.OrderStatus;
 import com.tradecore.common.api.TradingTypes.OrderType;
 import com.tradecore.common.api.TradingTypes.Side;
@@ -70,6 +73,47 @@ class TradeCoreToolsTest {
   }
 
   @Test
+  void calculatesCurrentPositionAcquisitionCostFromSettledBuyerLedgerEntriesOnly() {
+    TradeCoreReadClient client = mock(TradeCoreReadClient.class);
+    CallerContext caller = caller(Set.of("ROLE_USER"));
+    UUID instrumentId = UUID.randomUUID();
+    UUID firstTradeId = UUID.randomUUID();
+    UUID secondTradeId = UUID.randomUUID();
+    UUID firstBuyOrder = UUID.randomUUID();
+    UUID secondBuyOrder = UUID.randomUUID();
+    Instant now = Instant.now();
+    when(client.accounts(caller)).thenReturn(List.of(
+        new AccountView(BUYER, "DEMO-BUY-001", new BigDecimal("997000"), new BigDecimal("1000"))));
+    when(client.positions(caller, BUYER)).thenReturn(List.of(new PositionView(instrumentId, 20, 0)));
+    when(client.trades(caller, BUYER)).thenReturn(List.of(
+        new TradeView(firstTradeId, firstBuyOrder, UUID.randomUUID(), instrumentId, 10,
+            new BigDecimal("100"), now),
+        new TradeView(secondTradeId, secondBuyOrder, UUID.randomUUID(), instrumentId, 10,
+            new BigDecimal("100"), now)));
+    when(client.transactions(caller, BUYER)).thenReturn(List.of(
+        new TransactionView(UUID.randomUUID(), BUYER, firstTradeId, "TRADE_BUY",
+            new BigDecimal("-1000"), 10, now),
+        new TransactionView(UUID.randomUUID(), BUYER, secondTradeId, "TRADE_BUY",
+            new BigDecimal("-1000"), 10, now),
+        // A duplicate ledger representation must never double count the same settled trade.
+        new TransactionView(UUID.randomUUID(), BUYER, secondTradeId, "TRADE_BUY",
+            new BigDecimal("-1000"), 10, now)));
+
+    var summaries = new TradeCoreTools(client, new FinancialReconciliationService(), caller)
+        .getPortfolioAcquisitionSummary();
+
+    assertThat(summaries).singleElement().satisfies(summary -> {
+      assertThat(summary.currentShares()).isEqualTo(20);
+      assertThat(summary.settledBoughtShares()).isEqualTo(20);
+      assertThat(summary.grossPurchaseCost()).isEqualByComparingTo("2000");
+      assertThat(summary.currentPositionAcquisitionCost()).isEqualByComparingTo("2000");
+      assertThat(summary.averagePurchasePrice()).isEqualByComparingTo("100");
+      assertThat(summary.historyExplainsCurrentPosition()).isTrue();
+      assertThat(summary.purchaseTradeIds()).containsExactly(firstTradeId, secondTradeId);
+    });
+  }
+
+  @Test
   void exposesOnlyDocumentedReadOnlyTools() {
     Set<String> toolNames = Arrays.stream(TradeCoreTools.class.getDeclaredMethods())
         .filter(method -> method.isAnnotationPresent(Tool.class)).map(method -> method.getName())
@@ -77,7 +121,8 @@ class TradeCoreToolsTest {
 
     assertThat(toolNames).containsExactlyInAnyOrder("getAccountBalance", "getPortfolioPositions",
         "getTradeHistory", "getOrderHistory", "getOrderDetails", "getSettlementHistory", "getSettlementStatus",
-        "getRiskExposure", "getInstrumentDetails", "getTradingSummary", "checkAccountConsistency");
+        "getRiskExposure", "getInstrumentDetails", "getTradingSummary",
+        "getPortfolioAcquisitionSummary", "checkAccountConsistency");
     assertThat(toolNames).noneMatch(name -> name.matches("(?i).*(submit|cancel|modify|release|execute).*"));
   }
 

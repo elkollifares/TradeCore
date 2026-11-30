@@ -33,6 +33,7 @@ Account-scoped tools first load `/api/accounts` with the caller's JWT and reject
 - risk exposure (role restricted)
 - instrument details
 - trading summary
+- settled portfolio acquisition cost and trade provenance
 - deterministic account consistency/reconciliation
 
 Reconciliation correlates service-owned API responses. It identifies open orders without reservations, terminal or fully settled orders with live reservations, cash/share mismatches, and executed trades without successful settlement. Monetary calculations use `BigDecimal`; the language model only explains the deterministic result.
@@ -43,7 +44,9 @@ Reconciliation correlates service-owned API responses. It identifies open orders
 | --- | --- | --- |
 | `OLLAMA_BASE_URL` | `http://host.docker.internal:11434` in Compose | Ollama endpoint |
 | `OLLAMA_MODEL` | `qwen3:4b` | Local chat/tool model |
-| `AI_REQUEST_TIMEOUT` | `90s` | End-to-end generation deadline |
+| `AI_REQUEST_TIMEOUT` | `75s` | End-to-end generation deadline (below the Nginx deadline) |
+| `AI_GROUNDED_REQUEST_TIMEOUT` | `20s` | Model budget before using an already-fetched live-data answer |
+| `AI_RETRY_MAX_ATTEMPTS` | `1` | Avoid retry storms after Ollama process or memory failures |
 | `AI_REQUESTS_PER_MINUTE` | `12` | Per-authenticated-user rate limit |
 | `AI_RAG_ENABLED` | `false` | Enable local documentation retrieval |
 | `OLLAMA_EMBEDDING_MODEL` | `nomic-embed-text` | Optional embedding model |
@@ -70,6 +73,7 @@ To return to the higher-quality model, pull `qwen3:4b`, set `OLLAMA_MODEL=qwen3:
 - User prompts and financial response bodies are not written to application logs.
 - JWT-shaped output is redacted as a final defense.
 - Model/tool timeouts become generic `503` responses; rate limits become `429` responses.
+- If a custom portfolio, acquisition, cash, order, trade, settlement, or consistency question already has an authoritative live-data result, the model still gets a bounded chance to explain it; a timeout returns that deterministic authorized-data explanation instead of a gateway error.
 - Disabling or stopping the AI service does not alter order entry, matching, Kafka, settlement, or risk processing.
 
 Prompt-injection filtering reduces risk but cannot make a language model a security boundary. The hard boundary is the restricted tool set, ownership/RBAC checks, downstream authorization, and absence of mutation/database tools.

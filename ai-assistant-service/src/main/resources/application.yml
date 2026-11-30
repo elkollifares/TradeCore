@@ -3,6 +3,7 @@ spring:
   application.name: ai-assistant-service
   ai:
     model.chat: ollama
+    retry.max-attempts: '${AI_RETRY_MAX_ATTEMPTS:1}'
     ollama:
       base-url: '${OLLAMA_BASE_URL:http://localhost:11434}'
       init.pull-model-strategy: never
@@ -21,7 +22,8 @@ services:
   risk-url: '${RISK_SERVICE_URL:http://localhost:8082}'
 tradecore.ai:
   model: '${OLLAMA_MODEL:qwen3:4b}'
-  timeout: '${AI_REQUEST_TIMEOUT:90s}'
+  timeout: '${AI_REQUEST_TIMEOUT:75s}'
+  grounded-timeout: '${AI_GROUNDED_REQUEST_TIMEOUT:20s}'
   requests-per-minute: '${AI_REQUESTS_PER_MINUTE:12}'
   max-prompt-length: 2000
   rag:

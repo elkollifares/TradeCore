@@ -20,8 +20,10 @@ import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -129,6 +131,57 @@ public class TradeCoreTools {
     return List.copyOf(result);
   }
 
+  @Tool(description = "Explain how the authenticated user's settled BUY and SELL transactions produced "
+      + "the current positions. Returns authoritative acquisition quantities, cash spent, average purchase "
+      + "price and trade IDs without counting rejected, cancelled or still-open orders.")
+  public List<PortfolioAcquisitionSummary> getPortfolioAcquisitionSummary() {
+    List<PortfolioAcquisitionSummary> result = new ArrayList<>();
+    for (AccountView account : accounts()) {
+      Map<UUID, TradeView> tradesById = client.trades(caller, account.id()).stream()
+          .collect(Collectors.toMap(TradeView::id, Function.identity(), (first, ignored) -> first));
+      Map<UUID, AcquisitionTotals> totalsByInstrument = new LinkedHashMap<>();
+      client.positions(caller, account.id()).forEach(position -> totalsByInstrument
+          .computeIfAbsent(position.instrumentId(), ignored -> new AcquisitionTotals())
+          .currentShares += position.quantity());
+
+      Set<TransactionKey> processed = new HashSet<>();
+      for (TransactionView transaction : client.transactions(caller, account.id())) {
+        if (transaction.tradeId() == null || transaction.type() == null) continue;
+        boolean purchase = "TRADE_BUY".equals(transaction.type());
+        boolean sale = "TRADE_SELL".equals(transaction.type());
+        if ((!purchase && !sale)
+            || !processed.add(new TransactionKey(transaction.tradeId(), transaction.type()))) continue;
+        TradeView trade = tradesById.get(transaction.tradeId());
+        if (trade == null) continue;
+        AcquisitionTotals totals = totalsByInstrument.computeIfAbsent(
+            trade.instrumentId(), ignored -> new AcquisitionTotals());
+        if (purchase) {
+          totals.boughtShares += transaction.quantity();
+          totals.purchaseCost = totals.purchaseCost.add(transaction.amount().abs());
+          totals.purchaseTradeIds.add(transaction.tradeId());
+        } else {
+          totals.soldShares += transaction.quantity();
+          totals.saleProceeds = totals.saleProceeds.add(transaction.amount().abs());
+          totals.saleTradeIds.add(transaction.tradeId());
+        }
+      }
+
+      totalsByInstrument.forEach((instrumentId, totals) -> {
+        BigDecimal averagePurchasePrice = totals.boughtShares == 0 ? BigDecimal.ZERO
+            : totals.purchaseCost.divide(BigDecimal.valueOf(totals.boughtShares), MathContext.DECIMAL64);
+        boolean historyExplainsCurrentPosition = totals.currentShares
+            == totals.boughtShares - totals.soldShares;
+        BigDecimal currentPositionAcquisitionCost = totals.soldShares == 0
+            && totals.currentShares == totals.boughtShares ? totals.purchaseCost : null;
+        result.add(new PortfolioAcquisitionSummary(account.id(), instrumentId, totals.currentShares,
+            totals.boughtShares, totals.purchaseCost, averagePurchasePrice, totals.soldShares,
+            totals.saleProceeds, currentPositionAcquisitionCost, historyExplainsCurrentPosition,
+            List.copyOf(totals.purchaseTradeIds), List.copyOf(totals.saleTradeIds)));
+      });
+    }
+    return List.copyOf(result);
+  }
+
   @Tool(description = "Run deterministic read-only financial consistency checks. Detect orphaned cash, "
       + "unreleased shares, missing reservations and unsettled trades using live service data.")
   public List<ConsistencyReport> checkAccountConsistency() {
@@ -175,4 +228,30 @@ public class TradeCoreTools {
                                long totalShares, long reservedShares, BigDecimal transactionNet,
                                long totalOrders, long openOrders, long rejectedOrders,
                                long executedTrades, long settledTrades) {}
+
+  public record PortfolioAcquisitionSummary(
+      UUID accountId,
+      UUID instrumentId,
+      long currentShares,
+      long settledBoughtShares,
+      BigDecimal grossPurchaseCost,
+      BigDecimal averagePurchasePrice,
+      long settledSoldShares,
+      BigDecimal saleProceeds,
+      BigDecimal currentPositionAcquisitionCost,
+      boolean historyExplainsCurrentPosition,
+      List<UUID> purchaseTradeIds,
+      List<UUID> saleTradeIds) {}
+
+  private record TransactionKey(UUID tradeId, String type) {}
+
+  private static final class AcquisitionTotals {
+    private long currentShares;
+    private long boughtShares;
+    private BigDecimal purchaseCost = BigDecimal.ZERO;
+    private long soldShares;
+    private BigDecimal saleProceeds = BigDecimal.ZERO;
+    private final List<UUID> purchaseTradeIds = new ArrayList<>();
+    private final List<UUID> saleTradeIds = new ArrayList<>();
+  }
 }

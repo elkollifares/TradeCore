@@ -14,7 +14,8 @@ import java.time.Duration;
 @ConfigurationProperties("tradecore.ai")
 public class AssistantProperties {
   @NotBlank private String model = "qwen3:4b";
-  @NotNull private Duration timeout = Duration.ofSeconds(90);
+  @NotNull private Duration timeout = Duration.ofSeconds(75);
+  @NotNull private Duration groundedTimeout = Duration.ofSeconds(20);
   @Min(1) @Max(120) private int requestsPerMinute = 12;
   @Min(100) @Max(10000) private int maxPromptLength = 2000;
   @Valid private Rag rag = new Rag();
@@ -23,6 +24,8 @@ public class AssistantProperties {
   public void setModel(String model) { this.model = model; }
   public Duration getTimeout() { return timeout; }
   public void setTimeout(Duration timeout) { this.timeout = timeout; }
+  public Duration getGroundedTimeout() { return groundedTimeout; }
+  public void setGroundedTimeout(Duration groundedTimeout) { this.groundedTimeout = groundedTimeout; }
   public int getRequestsPerMinute() { return requestsPerMinute; }
   public void setRequestsPerMinute(int requestsPerMinute) { this.requestsPerMinute = requestsPerMinute; }
   public int getMaxPromptLength() { return maxPromptLength; }

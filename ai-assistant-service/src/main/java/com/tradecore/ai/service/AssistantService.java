@@ -10,6 +10,7 @@ import com.tradecore.ai.client.TradeCoreReadClient;
 import com.tradecore.ai.config.AssistantProperties;
 import com.tradecore.ai.rag.DocumentationRetriever;
 import com.tradecore.ai.tool.TradeCoreTools;
+import com.tradecore.ai.tool.TradeCoreTools.PortfolioAcquisitionSummary;
 import com.tradecore.ai.tool.TradeCoreTools.TradingSummary;
 import com.tradecore.common.api.Contracts.AccountView;
 import com.tradecore.common.api.Contracts.OrderView;
@@ -71,18 +72,36 @@ public class AssistantService {
     rateLimiter.acquire(caller.username());
     String requestId = UUID.randomUUID().toString();
     long started = System.nanoTime();
-    Future<GeneratedAnswer> future = executor.submit(() -> generate(question, caller));
+    TradeCoreTools tools = new TradeCoreTools(client, reconciliation, caller);
+    GroundedAnswer grounded;
     try {
-      GeneratedAnswer generated = future.get(properties.getTimeout().toMillis(), TimeUnit.MILLISECONDS);
+      grounded = prepareGroundedAnswer(question, tools);
+    } catch (InvalidToolInputException | UnauthorizedDataAccessException exception) {
+      throw exception;
+    } catch (Exception exception) {
+      throw new AssistantUnavailableException("A read-only data service is unavailable", exception);
+    }
+    Future<GeneratedAnswer> future = executor.submit(() -> generate(question, tools, grounded));
+    long timeoutMs = grounded == null ? properties.getTimeout().toMillis()
+        : Math.min(properties.getTimeout().toMillis(), properties.getGroundedTimeout().toMillis());
+    try {
+      GeneratedAnswer generated = future.get(timeoutMs, TimeUnit.MILLISECONDS);
       long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
-      log.info("ai_request completed requestId={} user={} durationMs={} model={} references={}",
-          requestId, caller.username(), durationMs, properties.getModel(), generated.references().size());
+      log.info("ai_request completed requestId={} user={} durationMs={} model={} references={} fallback={}",
+          requestId, caller.username(), durationMs, properties.getModel(), generated.references().size(),
+          generated.fallback());
       return new ChatResponse(redactor.redact(generated.answer()), generated.references(),
           requestId, Instant.now());
     } catch (TimeoutException exception) {
       future.cancel(true);
-      log.warn("ai_request timed_out requestId={} user={} timeoutMs={}", requestId,
-          caller.username(), properties.getTimeout().toMillis());
+      if (grounded != null) {
+        log.warn("ai_request grounded_fallback requestId={} user={} timeoutMs={}", requestId,
+            caller.username(), timeoutMs);
+        return new ChatResponse(redactor.redact(grounded.fallbackAnswer()), List.of(), requestId,
+            Instant.now());
+      }
+      log.warn("ai_request timed_out requestId={} user={} timeoutMs={}", requestId, caller.username(),
+          timeoutMs);
       throw new AssistantUnavailableException("The local AI model did not respond before the timeout", exception);
     } catch (InterruptedException exception) {
       Thread.currentThread().interrupt();
@@ -94,32 +113,146 @@ public class AssistantService {
     }
   }
 
-  private GeneratedAnswer generate(String question, CallerContext caller) {
+  private GeneratedAnswer generate(String question, TradeCoreTools tools, GroundedAnswer grounded) {
     try {
       List<DocumentationReference> references = documentation.retrieve(question);
       String context = references.isEmpty() ? "No documentation excerpts were retrieved."
           : references.stream().map(reference -> "[" + reference.source() + "] " + reference.excerpt())
               .reduce((left, right) -> left + "\n" + right).orElse("");
-      TradeCoreTools tools = new TradeCoreTools(client, reconciliation, caller);
       String suggestedAnswer = answerSuggestedQuestion(question, tools);
-      if (suggestedAnswer != null) return new GeneratedAnswer(suggestedAnswer, references);
+      if (suggestedAnswer != null) return new GeneratedAnswer(suggestedAnswer, references, false);
+      if (grounded != null) context += "\n\n" + grounded.modelContext();
       String answer = model.answer(question, context, tools);
       if (answer == null || answer.isBlank()) {
+        if (grounded != null) return new GeneratedAnswer(grounded.fallbackAnswer(), references, true);
         throw new AssistantUnavailableException("The local AI model returned an empty response");
       }
-      return new GeneratedAnswer(answer, references);
+      if (grounded != null && !grounded.supports(answer)) {
+        log.warn("ai_request model_answer_missing_grounded_facts");
+        return new GeneratedAnswer(grounded.fallbackAnswer(), references, true);
+      }
+      return new GeneratedAnswer(answer, references, false);
     } catch (AssistantUnavailableException exception) {
+      if (grounded != null) return new GeneratedAnswer(grounded.fallbackAnswer(), List.of(), true);
       throw exception;
     } catch (InvalidToolInputException | UnauthorizedDataAccessException exception) {
       throw exception;
     } catch (Exception exception) {
+      if (grounded != null) {
+        log.warn("ai_request model_failed_using_grounded_fallback cause={}",
+            exception.getClass().getSimpleName());
+        return new GeneratedAnswer(grounded.fallbackAnswer(), List.of(), true);
+      }
       throw new AssistantUnavailableException("The local AI model or a read-only data service is unavailable",
           exception);
     }
   }
 
+  private static GroundedAnswer prepareGroundedAnswer(String question, TradeCoreTools tools) {
+    String normalized = normalize(question);
+    if (isSuggestedQuestion(normalized)) return null;
+    boolean asksAboutPosition = containsAny(normalized, "share", "position", "portfolio", "actions");
+    boolean asksAboutAcquisition = containsAny(normalized, "acquir", "spend", "spent", "cost",
+        "paid", "bought", "purchase", "money", "dépens", "achet");
+    if (asksAboutPosition && asksAboutAcquisition) {
+      List<PortfolioAcquisitionSummary> summaries = tools.getPortfolioAcquisitionSummary();
+      String fallback = acquisitionAnswer(summaries);
+      List<String> facts = summaries.stream()
+          .filter(summary -> summary.currentPositionAcquisitionCost() != null)
+          .flatMap(summary -> java.util.stream.Stream.of(Long.toString(summary.currentShares()),
+              summary.currentPositionAcquisitionCost().stripTrailingZeros().toPlainString()))
+          .toList();
+      return grounded("getPortfolioAcquisitionSummary", fallback, facts);
+    }
+    if (containsAny(normalized, "cash", "balance", "reserv", "funds", "solde")) {
+      List<AccountView> accounts = tools.getAccountBalance();
+      String fallback = reservedCashAnswer(accounts, tools.checkAccountConsistency(),
+          tools.getOrderHistory());
+      List<String> facts = accounts.stream().flatMap(account -> java.util.stream.Stream.of(
+          account.availableCash().stripTrailingZeros().toPlainString(),
+          account.reservedCash().stripTrailingZeros().toPlainString())).toList();
+      return grounded("getAccountBalance/checkAccountConsistency", fallback, facts);
+    }
+    if (containsAny(normalized, "consistency", "consistent", "reconcil", "cohérence")) {
+      var reports = tools.checkAccountConsistency();
+      return grounded("checkAccountConsistency", consistencyAnswer(reports),
+          reports.stream().map(report -> report.accountId().toString()).toList());
+    }
+    if (containsAny(normalized, "settlement", "settled", "règlement")) {
+      List<SettlementView> settlements = tools.getSettlementHistory();
+      return grounded("getSettlementHistory", settlementAnswer(settlements),
+          settlements.stream().map(settlement -> settlement.tradeId().toString()).toList());
+    }
+    if (normalized.contains("order") || normalized.contains("ordre")) {
+      List<OrderView> orders = tools.getOrderHistory();
+      return grounded("getOrderHistory", orderHistoryAnswer(orders),
+          orders.stream().map(order -> order.id().toString()).toList());
+    }
+    if (normalized.contains("trade") || normalized.contains("transaction")) {
+      List<TradeView> trades = tools.getTradeHistory();
+      return grounded("getTradeHistory", tradeHistoryAnswer(trades),
+          trades.stream().map(trade -> trade.id().toString()).toList());
+    }
+    if (asksAboutPosition) {
+      List<TradingSummary> summaries = tools.getTradingSummary();
+      String fallback = portfolioAnswer(summaries, tools.getPortfolioPositions());
+      return grounded("getTradingSummary/getPortfolioPositions", fallback,
+          summaries.stream().map(summary -> Long.toString(summary.totalShares())).toList());
+    }
+    return null;
+  }
+
+  private static GroundedAnswer grounded(String toolName, String answer, List<String> requiredFacts) {
+    String context = "[AUTHORIZED LIVE TOOL RESULT: " + toolName + "]\n"
+        + "This result is authoritative and already answers the user's financial question. "
+        + "Explain it directly and do not request another tool unless essential data is missing.\n"
+        + answer;
+    return new GroundedAnswer(context, answer, requiredFacts);
+  }
+
+  private static String normalize(String question) {
+    return question.trim().toLowerCase(Locale.ROOT).replace('’', '\'');
+  }
+
+  private static boolean isSuggestedQuestion(String normalized) {
+    return switch (normalized) {
+      case "explain my portfolio", "why is my cash reserved?", "analyze my rejected orders",
+           "summarize today's trades", "explain settlement", "check my account consistency" -> true;
+      default -> false;
+    };
+  }
+
+  private static boolean containsAny(String value, String... fragments) {
+    for (String fragment : fragments) if (value.contains(fragment)) return true;
+    return false;
+  }
+
+  private static String acquisitionAnswer(List<PortfolioAcquisitionSummary> summaries) {
+    if (summaries.isEmpty()) return "No authorized portfolio positions were found for your user.";
+    List<String> lines = new ArrayList<>();
+    lines.add("Portfolio acquisition explanation from settled TradeCore ledger entries:");
+    for (PortfolioAcquisitionSummary summary : summaries) {
+      if (summary.currentPositionAcquisitionCost() != null) {
+        lines.add("You own " + summary.currentShares() + " shares of instrument "
+            + summary.instrumentId() + " because " + summary.purchaseTradeIds().size()
+            + " settled BUY trades acquired " + summary.settledBoughtShares() + " shares. "
+            + "The settled amount spent was " + money(summary.currentPositionAcquisitionCost())
+            + " (" + money(summary.averagePurchasePrice()) + " per share). Purchase trades: "
+            + summary.purchaseTradeIds() + ".");
+      } else {
+        lines.add("Instrument " + summary.instrumentId() + " currently has " + summary.currentShares()
+            + " shares. Settled history shows " + summary.settledBoughtShares() + " shares bought for "
+            + money(summary.grossPurchaseCost()) + " and " + summary.settledSoldShares()
+            + " shares sold for " + money(summary.saleProceeds()) + ". The remaining position's exact "
+            + "cost basis cannot be derived safely from these aggregate ledger entries.");
+      }
+    }
+    lines.add("Rejected, cancelled and still-open orders are not counted as money spent.");
+    return String.join("\n", lines);
+  }
+
   static String answerSuggestedQuestion(String question, TradeCoreTools tools) {
-    String normalized = question.trim().toLowerCase(Locale.ROOT).replace('’', '\'');
+    String normalized = normalize(question);
     return switch (normalized) {
       case "explain my portfolio" ->
           portfolioAnswer(tools.getTradingSummary(), tools.getPortfolioPositions());
@@ -204,6 +337,28 @@ public class AssistantService {
     return String.join("\n", lines);
   }
 
+  private static String orderHistoryAnswer(List<OrderView> orders) {
+    if (orders.isEmpty()) return "No orders were found in your authorized order history.";
+    List<String> lines = new ArrayList<>();
+    lines.add("Order history from live TradeCore data:");
+    orders.forEach(order -> lines.add("Order " + order.id() + ": " + order.side() + " "
+        + order.quantity() + " shares of " + order.instrumentId() + " at "
+        + money(order.limitPrice()) + ", status " + order.status()
+        + (order.rejectionReason() == null || order.rejectionReason().isBlank()
+            ? "." : ", reason " + order.rejectionReason() + ".")));
+    return String.join("\n", lines);
+  }
+
+  private static String tradeHistoryAnswer(List<TradeView> trades) {
+    if (trades.isEmpty()) return "No executed trades were found for your authorized accounts.";
+    List<String> lines = new ArrayList<>();
+    lines.add("Executed trades from live TradeCore data:");
+    trades.forEach(trade -> lines.add("Trade " + trade.id() + ": " + trade.quantity()
+        + " shares of " + trade.instrumentId() + " at " + money(trade.price())
+        + ", executed " + trade.executedAt() + "."));
+    return String.join("\n", lines);
+  }
+
   private static String todaysTradesAnswer(List<TradeView> trades) {
     LocalDate todayUtc = LocalDate.now(ZoneOffset.UTC);
     List<TradeView> today = trades.stream().filter(trade -> trade.executedAt() != null
@@ -252,5 +407,14 @@ public class AssistantService {
     return "$" + (amount == null ? "0" : amount.stripTrailingZeros().toPlainString());
   }
 
-  private record GeneratedAnswer(String answer, List<DocumentationReference> references) {}
+  private record GroundedAnswer(String modelContext, String fallbackAnswer,
+                                List<String> requiredFacts) {
+    private boolean supports(String answer) {
+      String canonical = answer.replace(",", "").replace(" ", "");
+      return requiredFacts.stream().allMatch(canonical::contains);
+    }
+  }
+
+  private record GeneratedAnswer(String answer, List<DocumentationReference> references,
+                                 boolean fallback) {}
 }
