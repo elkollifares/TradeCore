@@ -88,7 +88,7 @@ Submit a seller LIMIT at 100 with the seller token to cross the book. Reusing th
 
 ## Local AI assistant (optional)
 
-The **AI Assistant** dashboard tab uses Spring AI tool calling and a local Ollama model. It can explain authorized accounts, positions, orders, trades, settlements, risk exposure, and reconciliation results. Tools call existing service APIs and never connect directly to a database. The model cannot submit/cancel orders, reserve/release funds, settle trades, or run arbitrary SQL.
+**Generative AI Assistant powered by Spring AI, secure Tool Calling, and local LLM inference via Ollama.** It can explain authorized accounts, positions, orders, trades, settlements, risk exposure, and reconciliation results. Tools call existing service APIs and never connect directly to a database. The model cannot submit/cancel orders, reserve/release funds, settle trades, or run arbitrary SQL.
 
 ### Grounded assistant demonstrations
 
