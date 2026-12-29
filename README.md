@@ -1,5 +1,7 @@
 # TradeCore — Distributed Trading & Risk Platform
 
+[![CI](https://github.com/elkollifares/TradeCore/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/elkollifares/TradeCore/actions/workflows/ci.yml)
+
 TradeCore is a Java 21/Spring Boot simulation of account funding, pre-trade risk, price-time order matching, asynchronous settlement, Kafka events, and FIX 4.4 order entry. It never connects to an exchange or moves real money.
 
 The current platform consists of an API gateway, trading service, risk service, account/settlement service, an optional local AI assistant, Angular dashboard, three PostgreSQL databases, Kafka, and OpenTelemetry/Jaeger. The previous single-process implementation is retained under `legacy-monolith/` as a reference and is not part of the Maven reactor.
@@ -148,6 +150,34 @@ Example questions:
 Security controls include normal JWT validation, ownership checks before every account-scoped tool, role checks for risk data, per-user rate limiting, input length/injection screening, model timeouts, output secret redaction, and logs that contain request metadata rather than prompts or financial answers. Live financial facts must come from tools; `BigDecimal` service results remain authoritative. See the detailed [AI assistant design and operations guide](docs/AI_ASSISTANT.md).
 
 Current limitations: chat history is browser-local and cleared on refresh, responses are not streamed, small local models can be slow or imprecise, RAG is optional rather than a durable vector store, and the assistant is deliberately read-only.
+
+## Order replay QA with Jira and Confluence
+
+If a buyer retries an order after a timeout, the platform should return the original order ID and reserve cash only once. [tradecore_atlassian.py](tradecore_atlassian.py) turns this risk into a Jira task and a Confluence test plan for a sprint.
+
+```mermaid
+flowchart TD
+    A[Submit a limit buy] --> B[Replay with the same account and key]
+    B --> C{Same ID and one reservation?}
+    C -->|Yes| D[Match a sell order and reconcile both accounts]
+    C -->|No| E[Record a defect in Jira]
+    D --> F{One settlement per side?}
+    F -->|No| E
+    F -->|Yes| G[Attach release evidence]
+```
+
+| QA responsibility | Evidence to collect |
+| --- | --- |
+| Sprint planning | Assign an owner and reviewer to the Jira task. Link the Confluence page and agree on the expected balances. |
+| Defect triage | Record the build, trace ID, replay steps and balance difference. Treat a duplicate debit as a release blocker. |
+| Post-deployment checks | Check `/actuator/health` on the gateway, repeat the scenario with synthetic accounts and compare the ledger with the expected balances. |
+| Regression testing | Repeat the failing steps on the corrected build and attach the before-and-after results to Jira. |
+
+### Publish the QA plan
+
+From the repository root, preview both request bodies with `python3 tradecore_atlassian.py`. For a test site, set `ATLASSIAN_SITE` (such as `https://team.atlassian.net`), `JIRA_PROJECT` (project key), `CONFLUENCE_SPACE_ID` (numeric), `ATLASSIAN_EMAIL` and `ATLASSIAN_API_TOKEN` in your local environment.
+
+Run `python3 tradecore_atlassian.py --publish` once. The script creates a Jira **Task** first, then a Confluence Cloud page. If the second request fails, check for the existing task before retrying to avoid duplicates.
 
 ## Development and verification
 
